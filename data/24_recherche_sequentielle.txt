@@ -1,0 +1,96 @@
+Algorithme RechercheSequentielle
+Variable n, i, cherche, trouve, pos : entier
+Variable v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 : entier
+Debut
+v1 <- 12
+v2 <- 7
+v3 <- 25
+v4 <- 3
+v5 <- 18
+v6 <- 9
+v7 <- 30
+v8 <- 1
+v9 <- 22
+v10 <- 14
+cherche <- 18
+trouve <- 0
+pos <- 0
+i <- 1
+TantQue i <= 10 et trouve = 0 Faire
+    Si i = 1 Alors
+        Si v1 = cherche Alors
+            trouve <- 1
+            pos <- 1
+        FinSi
+    Sinon
+        Si i = 2 Alors
+            Si v2 = cherche Alors
+                trouve <- 1
+                pos <- 2
+            FinSi
+        Sinon
+            Si i = 3 Alors
+                Si v3 = cherche Alors
+                    trouve <- 1
+                    pos <- 3
+                FinSi
+            Sinon
+                Si i = 4 Alors
+                    Si v4 = cherche Alors
+                        trouve <- 1
+                        pos <- 4
+                    FinSi
+                Sinon
+                    Si i = 5 Alors
+                        Si v5 = cherche Alors
+                            trouve <- 1
+                            pos <- 5
+                        FinSi
+                    Sinon
+                        Si i = 6 Alors
+                            Si v6 = cherche Alors
+                                trouve <- 1
+                                pos <- 6
+                            FinSi
+                        Sinon
+                            Si i = 7 Alors
+                                Si v7 = cherche Alors
+                                    trouve <- 1
+                                    pos <- 7
+                                FinSi
+                            Sinon
+                                Si i = 8 Alors
+                                    Si v8 = cherche Alors
+                                        trouve <- 1
+                                        pos <- 8
+                                    FinSi
+                                Sinon
+                                    Si i = 9 Alors
+                                        Si v9 = cherche Alors
+                                            trouve <- 1
+                                            pos <- 9
+                                        FinSi
+                                    Sinon
+                                        Si i = 10 Alors
+                                            Si v10 = cherche Alors
+                                                trouve <- 1
+                                                pos <- 10
+                                            FinSi
+                                        FinSi
+                                    FinSi
+                                FinSi
+                            FinSi
+                        FinSi
+                    FinSi
+                FinSi
+            FinSi
+        FinSi
+    FinSi
+    i <- i + 1
+FinTantQue
+Si trouve = 1 Alors
+    Afficher "Trouve a la position ", pos
+Sinon
+    Afficher "Non trouve"
+FinSi
+Fin

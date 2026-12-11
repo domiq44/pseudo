@@ -528,7 +528,20 @@ int step_one(App* app)
   case ST_ENDWHILE:
   {
     /* jump stays -1 for an orphan FinTantQue (reported at parse time). */
-    app->pc = stmt->jump >= 0 ? stmt->jump : app->pc + 1;
+    int while_idx = stmt->jump;
+    if (while_idx >= 0)
+    {
+      /* Reset FOR initialized flags in the loop body so nested FOR loops
+       * re-initialize when the outer WHILE restarts. */
+      for (int k = while_idx + 1; k < app->pc; k++)
+      {
+        if (app->stmts[k].type == ST_FOR)
+        {
+          app->stmts[k].initialized = 0;
+        }
+      }
+    }
+    app->pc = while_idx >= 0 ? while_idx : app->pc + 1;
     break;
   }
   case ST_FOR:
@@ -673,8 +686,20 @@ int step_one(App* app)
     if (!truth)
     {
       /* repeat_idx stays -1 for an orphan Jusqu'a (reported at parse time). */
-      app->pc = (stmt->repeat_idx >= 0 && stmt->repeat_idx < app->nstmts) ? stmt->repeat_idx
-                                                                          : app->pc + 1;
+      int repeat_idx = stmt->repeat_idx;
+      if (repeat_idx >= 0 && repeat_idx < app->nstmts)
+      {
+        /* Reset FOR initialized flags in the loop body so nested FOR loops
+         * re-initialize when the outer REPEAT restarts. */
+        for (int k = repeat_idx + 1; k < app->pc; k++)
+        {
+          if (app->stmts[k].type == ST_FOR)
+          {
+            app->stmts[k].initialized = 0;
+          }
+        }
+      }
+      app->pc = (repeat_idx >= 0 && repeat_idx < app->nstmts) ? repeat_idx : app->pc + 1;
     }
     else
     {

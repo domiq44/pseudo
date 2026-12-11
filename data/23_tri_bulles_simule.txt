@@ -1,0 +1,55 @@
+Algorithme TriBullesSimule
+Variable n, i, j, temp, echange : entier
+Variable v1, v2, v3, v4, v5 : entier
+Debut
+v1 <- 5
+v2 <- 2
+v3 <- 8
+v4 <- 1
+v5 <- 9
+Afficher "Avant tri : ", v1, " ", v2, " ", v3, " ", v4, " ", v5
+Pour i de 1 a 4
+    echange <- 0
+    Pour j de 1 a 5 - i
+        Si j = 1 Alors
+            Si v1 > v2 Alors
+                temp <- v1
+                v1 <- v2
+                v2 <- temp
+                echange <- 1
+            FinSi
+        Sinon
+            Si j = 2 Alors
+                Si v2 > v3 Alors
+                    temp <- v2
+                    v2 <- v3
+                    v3 <- temp
+                    echange <- 1
+                FinSi
+            Sinon
+                Si j = 3 Alors
+                    Si v3 > v4 Alors
+                        temp <- v3
+                        v3 <- v4
+                        v4 <- temp
+                        echange <- 1
+                    FinSi
+                Sinon
+                    Si j = 4 Alors
+                        Si v4 > v5 Alors
+                            temp <- v4
+                            v4 <- v5
+                            v5 <- temp
+                            echange <- 1
+                        FinSi
+                    FinSi
+                FinSi
+            FinSi
+        FinSi
+    FinPour
+    Si echange = 0 Alors
+        i <- 5
+    FinSi
+FinPour
+Afficher "Apres tri : ", v1, " ", v2, " ", v3, " ", v4, " ", v5
+Fin
