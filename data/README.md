@@ -44,7 +44,7 @@ printf '50\n30\n42\n' | ./build/algo --batch data/10_jeu_nombre_mystere_avec_lir
 | `18_pour_dans_pour_dans_tantque.txt` | `Pour` imbriquées (3 niveaux) + `TantQue` externe | — | `Total : 108` |
 | `19_repeter_jusqua_sentinelle.txt` | `Repeter`/`Jusqu'a` sentinelle (`0`) | `5`, `3`, `7`, `0` | `Somme totale : 15` |
 | `20_validation_entree_boucle.txt` | `Lire` dans `Repeter` + `Si` validation menu 1-3 | `4`, `2` | `Option B selectionnee` |
-| `21_afficher_multiples_virgules.txt` | `Afficher` 5 arguments, types mélangés, virgule dans chaîne | — | `Entier : 42 | Reel : 3.14 | Chaine : hello, world | Booleen : Vrai | Autre : 100` |
+| `21_afficher_multiples_virgules.txt` | `Afficher` 5 arguments, types mélangés, virgule dans chaîne | — | `Entier : 42 \| Reel : 3.14 \| Chaine : hello, world \| Booleen : Vrai \| Autre : 100` |
 | `22_concat_chaines_boucle.txt` | Construction chaîne par concaténation dans `Pour` | `un`, `deux`, `trois`, `quatre`, `cinq` | `Phrase complete : un deux trois quatre cinq` |
 | `23_tri_bulles_simule.txt` | Tri à bulles simulé (variables v1..v5), drapeau echange | — | `Avant tri : 5 2 8 1 9`, `Apres tri : 1 2 5 8 9` |
 | `24_recherche_sequentielle.txt` | Recherche linéaire `TantQue` + drapeau `trouve` | — | `Trouve a la position 5` |
