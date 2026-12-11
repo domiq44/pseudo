@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Weekly full run (incl. fuzz job below) to catch slow drifts
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses5-dev libncursesw5-dev \
+            clang-format clang-tidy cppcheck
+
+      - name: Build
+        run: make
+
+      - name: Run tests
+        run: make test
+
+      - name: Run integration tests (batch exit codes)
+        run: make test-integration
+
+      - name: UI smoke test (pty)
+        run: make test-ui
+
+      - name: Format check
+        run: make format && git diff --exit-code
+
+      - name: Lint
+        # Blocking: WarningsAsErrors is '*' in .clang-tidy; propagate the
+        # exit code instead of masking it behind head.
+        run: |
+          status=0
+          make lint > lint.log 2>&1 || status=$?
+          head -50 lint.log
+          exit $status
+
+      - name: Cppcheck
+        run: make cppcheck
+
+      - name: Sanitize
+        run: make sanitize
+
+      - name: Coverage
+        run: make coverage
+
+      - name: Markdown lint
+        run: npx --yes markdownlint-cli "**/*.md"
+
+  sanitize-from-clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses5-dev libncursesw5-dev
+
+      - name: Sanitize from a clean tree
+        run: make clean && make sanitize
+
+  test-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses5-dev libncursesw5-dev
+
+      - name: Build with ${{ matrix.compiler }}
+        run: make CC=${{ matrix.compiler }}
+
+      - name: Run tests
+        run: make test
+
+  fuzz:
+    # libFuzzer is unavailable in some dev environments; CI is the
+    # reference runner (30 s budget in the Makefile target). Runs on
+    # push + weekly schedule, not on every PR to keep feedback fast.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang build-essential libncurses5-dev libncursesw5-dev
+
+      - name: Fuzz parser/VM (libFuzzer + ASan/UBSan, 30 s)
+        run: make fuzz

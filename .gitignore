@@ -1,0 +1,12 @@
+algo
+tests/test_runner
+algo-san
+tests/test_runner-san
+*.o
+build/coverage/
+*.gcno
+*.gcda
+*.gcov
+*.gcov.json.gz
+build/fuzz_parser
+build/fuzz_corpus/

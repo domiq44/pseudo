@@ -1,0 +1,55 @@
+TODO — points restants et estimation du temps de traitement
+==============================================================
+État au 2026-12-11 : les lots planifiés (P0, P1, quick wins P2,
+vérifications CI/fuzz, Makefile par objets, Value/Var.type,
+extractions + smoke UI) et le quick win « rejet d'un programme sans
+Fin/End final » sont terminés, poussés et verts en CI. Il ne reste
+que les chantiers optionnels ci-dessous, sans aucun quick win.
+
+Temps de traitement estimé pour chacun des points restants
+(temps de développement, tests et vérification CI inclus) :
+
+1. Réentrance : 4 à 6 h.
+   L'essentiel est parser_ptr/parse_depth/skipping_expr (globaux
+   dans expr.c, à déplacer dans App puis à propager dans les
+   fonctions statiques qui n'ont pas encore le paramètre App) et
+   les gros tampons statiques du parseur (à passer en champs de
+   App ou en allocations locales dans parse_program). L'App
+   statique de main.c est le morceau facile (~30 min, run_ui
+   prend déjà un App*).
+
+2. Découpage : 1 à 2 jours au total.
+   - step_one (~530 lignes) en handlers par type de statement
+     sur le modèle de step_input : 4 à 6 h ;
+   - parse_program (~600 lignes) en helpers par ligne
+     classifiée : 3 à 5 h ;
+   - run_ui est déjà découpé (draw_*), il ne resterait que le
+     dispatch des touches : ~1 h.
+   Chaque tranche est autonome (~30 min) et sans risque.
+
+3. Levée des limites dures : très inégal.
+   - Tampon de résultats dynamique : 1 à 2 h.
+   - MAX_STMTS/MAX_VARS/MAX_LINES en tableaux dynamiques :
+     4 à 8 h (cycle de vie alloc/free dans App).
+   - MAX_STR 512 en chaîne dynamique : 4 à 8 h à lui seul —
+     c'est le plus risqué, car Value est copiée par valeur
+     partout (char s[512] dans l'union).
+   Total réaliste : 1 à 2 jours si tout est levé.
+   Limites concernées : source 1 Mio, MAX_STR 512, résultats
+   4 Ko, 2000 statements, 256 variables. Elles sont déjà
+   diagnostiquées proprement ; ne les lever que si des
+   programmes réels les atteignent.
+
+4. Tests UI : 1 à 3 h pour étendre le smoke pty existant
+   (touche step, pause, saisie Lire interactive, resize) —
+   c'est la voie rentable. De vrais tests unitaires ncurses
+   exigeraient une couche d'abstraction sur les appels
+   ncurses : 1 à 2 jours, fragile, non recommandé.
+
+5. Fuzzing local : 0 h de développement ; 5 à 15 min
+   d'installation de clang si apt est accessible dans
+   l'environnement, sinon la CI reste la référence (job fuzz
+   sur push et hebdomadaire, hors PR).
+
+Total si tout était fait : environ 3 à 5 jours-homme, dont la
+moitié pour les limites dures.
