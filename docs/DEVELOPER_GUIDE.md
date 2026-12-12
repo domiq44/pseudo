@@ -28,8 +28,8 @@ L'application suit une architecture modulaire avec séparation des responsabilit
 | Machine virtuelle | `src/vm.c` / `include/vm.h` | Exécution pas à pas, gestion variables, E/S |
 | Journalisation | `src/log.c` / `include/log.h` | Logs horodatés (INFO/WARN/ERROR/TRACE) |
 | Utilitaires | `src/utils.c` / `include/utils.h` | `safe_strcpy`, `safe_strcat` |
-| Configuration | `src/config.c` / `include/config.h` | Fichier INI utilisateur (couleurs, raccourcis) |
-| Point d'entrée / UI | `src/main.c` | CLI, interface ncurses, contrôleur d'exécution |
+| Configuration | `src/config.c` / `include/config.h` | Fichier INI utilisateur (couleurs UI + coloration syntaxique, raccourcis) |
+| Point d'entrée / UI | `src/main.c` | CLI, interface ncurses, contrôleur d'exécution, coloration syntaxique |
 
 Le contexte `App*` est passé explicitement aux fonctions du cœur
 (`expr`/`parser`/`vm`). Exceptions assumées, limitées au processus : curseur
@@ -91,6 +91,39 @@ globale, réinitialisée entre cas.
   (`vm.c`), et tampon de résultats saturé compté une seule fois
   (`results_truncated` dans `append_result`, réinitialisé par
   `reset_exec`).
+
+### Coloration syntaxique (ncurses UI)
+
+La fonction `draw_code()` dans `main.c` implémente un lexeur complet
+pour la coloration syntaxique style IDE. Elle utilise 13 paires de
+couleurs ncurses (paires 5–13), toutes configurables via `config.ini`
+(section `[colors]`):
+
+| Paire | Option config | Défaut | Catégorie |
+| ----- | ------------- | ------ | --------- |
+| 5 | `kw_fg` / `kw_bg` | cyan / black | Mots-clés de contrôle (`Si`, `Alors`, `TantQue`, `Pour`, `Repeter`, `Variable`, `Afficher`, `Lire`, etc.) |
+| 6 | `type_fg` / `type_bg` | magenta / black | Types (`entier`, `reel`, `chaine`, `booleen`, `integer`, `real`, `string`, `boolean`) |
+| 7 | `str_fg` / `str_bg` | green / black | Chaînes littérales (`"texte"`) |
+| 8 | `num_fg` / `num_bg` | yellow / black | Nombres (entiers, réels, notation scientifique) |
+| 9 | `op_fg` / `op_bg` | red / black | Opérateurs (`<-`, `<>`, `<=`, `>=`, `+`, `-`, `*`, `/`, `%`, `=`, `<`, `>`) |
+| 10 | `var_fg2` / `var_bg2` | white / black | Identificateurs de variables |
+| 11 | `bool_fg` / `bool_bg` | cyan / black | Booléens (`Vrai`, `Faux`, `True`, `False`) |
+| 12 | `builtin_fg` / `builtin_bg` | magenta / black | Opérateurs logiques en mots (`et`, `ou`, `non`, `and`, `or`, `not`, `mod`) |
+| 13 | `comment_fg` / `comment_bg` | blue / black | Commentaires (`#`, `//`) |
+
+Le lexeur reconnaît :
+
+- Mots-clés par catégories (contrôle, types, booléens, builtins) — matching insensible à la casse
+- Chaînes avec guillemets doubles (gère les guillemets échappés potentiels)
+- Nombres entiers, décimaux, notation scientifique (`1e10`, `3.5E-2`)
+- Opérateurs multi-caractères (`<-`, `<>`, `<=`, `>=`) détectés avant les mono-caractères
+- Ponctuation (`()`, `:`, `;`, `,`)
+- Commentaires à partir de `#` ou `//` jusqu'à la fin de ligne
+- Identificateurs non reconnus comme mots-clés → coloration variable
+
+La sélection de la couleur se fait via un tableau de correspondance
+`token_colors[]` évitant les `switch` répétitifs (lint `bugprone-branch-clone`).
+Les attributs `A_BOLD` s'appliquent aux mots-clés et booléens.
 
 ## Structure du projet
 

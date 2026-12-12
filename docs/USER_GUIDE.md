@@ -249,13 +249,26 @@ result_fg=yellow
 result_bg=black
 status_fg=white
 status_bg=black
+kw_fg=cyan
+kw_bg=black
+type_fg=magenta
+type_bg=black
+str_fg=green
+str_bg=black
+num_fg=yellow
+num_bg=black
+op_fg=red
+op_bg=black
+var_fg2=white
+var_bg2=black
+bool_fg=cyan
+bool_bg=black
+builtin_fg=magenta
+builtin_bg=black
+comment_fg=blue
+comment_bg=black
 
 [shortcuts]
-step=space
-run=a
-pause=p
-reset=r
-quit=q
 ```
 
 Les valeurs de couleur acceptées sont `black`, `red`, `green`, `yellow`,
@@ -264,12 +277,30 @@ Chaque raccourci est un caractère unique, sauf `space` pour la barre
 d'espace (`step`). Si le fichier est absent, il est régénéré avec les
 défauts ci-dessus.
 
+**Coloration syntaxique** (section `[colors]`): l'interface interactive
+utilise 13 paires de couleurs pour la coloration du code, toutes
+configurables :
+
+| Option | Défaut | Éléments concernés |
+| -------- | ------- | ------------------- |
+| `code_fg` / `code_bg` | blue / black | Panneau code (arrière-plan) |
+| `var_fg` / `var_bg` | green / black | Panneau variables |
+| `result_fg` / `result_bg` | yellow / black | Panneau résultats |
+| `status_fg` / `status_bg` | white / black | Barre de statut |
+| `kw_fg` / `kw_bg` | cyan / black | Mots-clés de contrôle (`Si`, `Alors`, `TantQue`, `Pour`, `Repeter`, `Variable`, `Afficher`, `Lire`, etc.) |
+| `type_fg` / `type_bg` | magenta / black | Noms de types (`entier`, `reel`, `chaine`, `booleen`, `integer`, `real`, `string`, `boolean`) |
+| `str_fg` / `str_bg` | green / black | Chaînes littérales (`"texte"`) |
+| `num_fg` / `num_bg` | yellow / black | Nombres (entiers, réels, notation scientifique) |
+| `op_fg` / `op_bg` | red / black | Opérateurs (`<-`, `<>`, `<=`, `>=`, `+`, `-`, `*`, `/`, `%`, `=`, `<`, `>`) |
+| `var_fg2` / `var_bg2` | white / black | Identificateurs de variables |
+| `bool_fg` / `bool_bg` | cyan / black | Booléens (`Vrai`, `Faux`, `True`, `False`) |
+| `builtin_fg` / `builtin_bg` | magenta / black | Opérateurs logiques en mots (`et`, `ou`, `non`, `and`, `or`, `not`, `mod`) |
+| `comment_fg` / `comment_bg` | blue / black | Commentaires (`#`, `//`) |
+
 Note : les touches `1`/`2`/`3` (presse-papier) et `+`/`-` (vitesse) ne sont
 pas reconfigurables, et la barre de statut affiche toujours les touches par
 défaut même si elles sont personnalisées — les raccourcis reconfigurés
-sont bien actifs, seul leur affichage n'est pas mis à jour. Les couleurs
-`code_*`/`var_*` s'appliquent au panneau code et aux littéraux chaîne,
-`result_*` au panneau résultats et `status_*` à la barre de statut.
+sont bien actifs, seul leur affichage n'est pas mis à jour.
 
 ## Mode batch
 
