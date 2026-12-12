@@ -29,10 +29,10 @@ L'application suit une architecture modulaire avec séparation des responsabilit
 | Journalisation | `src/log.c` / `include/log.h` | Logs horodatés (INFO/WARN/ERROR/TRACE) |
 | Utilitaires | `src/utils.c` / `include/utils.h` | `safe_strcpy`, `safe_strcat` |
 | Configuration | `src/config.c` / `include/config.h` | Fichier INI utilisateur (couleurs UI + coloration syntaxique, raccourcis) |
-| Interface ncurses | `src/ui.c` / `include/ui.h` | Dessin panneaux, coloration syntaxique, barre de statut, écran d'aide, sélection texte |
+| Interface ncurses | `src/ui.c` / `include/ui.h` | Dessin panneaux, coloration syntaxique, barre de statut, écran d'aide, sélection texte, boucle d'événements (touches, scroll, auto-run, resize, presse-papier) |
 | Presse-papiers | `src/clipboard.c` / `include/clipboard.h` | Copie sélection vers presse-papiers système (xclip/pbcopy) |
 | Redimensionnement | `src/resize.c` / `include/resize.h` | Gestion `SIGWINCH`, recalcul géométrie panneaux |
-| Point d'entrée / CLI | `src/main.c` | Arguments, chargement fichier, orchestration, boucle événementielle |
+| Point d'entrée / CLI | `src/main.c` | Arguments, chargement fichier, orchestration, choix batch vs UI |
 
 Le contexte `App*` est passé explicitement aux fonctions du cœur
 (`expr`/`parser`/`vm`). Exceptions assumées, limitées au processus : curseur
@@ -133,13 +133,13 @@ La sélection de la couleur se fait via un tableau de correspondance
 `token_colors[]` évitant les `switch` répétitifs (lint `bugprone-branch-clone`).
 Les attributs `A_BOLD` s'appliquent aux mots-clés et booléens.
 
-### Améliorations UI ncurses (décembre 2026)
+### Interface ncurses
 
-L'interface a été enrichie de fonctionnalités type IDE :
+L'interface propose trois panneaux : Code (gauche), Variables (haut-droit),
+Résultats (bas-droit), plus une barre de statut en bas.
 
 #### Panneaux scrollables et focalisables
 
-- Trois panneaux : Code (gauche), Variables (haut-droit), Résultats (bas-droit)
 - Navigation : `Tab` / `Shift+Tab` pour cycler le focus
 - Défilement par panneau : `Up`/`Down`, `PgUp`/`PgDn`, `Home`/`End`
 - Indicateurs visuels : titre du panneau focalisé en **gras** avec flèches `^v`,
@@ -171,26 +171,9 @@ Format : `[Focus] speed=Xms pc=Y/Z [STRICT] [h]help`
 
 #### Enum `FocusPanel`
 
-Ajoutée dans `include/ui.h` pour éviter les avertissements `clang-tidy`
+Déclarée dans `include/ui.h` pour éviter les avertissements `clang-tidy`
 `bugprone-easily-swappable-parameters` sur les paramètres `int` adjacents
 des fonctions de dessin.
-
-### Refactorisation SRP (décembre 2026)
-
-`main.c` a été découpé pour respecter le principe de responsabilité unique :
-
-| Ancien | Nouveau | Responsabilité |
-| ------ | ------- | ---------------- |
-| `main.c` (~1233 lignes) | `main.c` (~300 lignes) | CLI, chargement fichier, orchestration, boucle événementielle |
-| — | `src/ui.c` + `include/ui.h` | Tout le dessin ncurses (panneaux, code, variables, résultats, statut, aide) |
-| — | `src/clipboard.c` + `include/clipboard.h` | Copie presse-papiers (xclip/pbcopy) |
-| — | `src/resize.c` + `include/resize.h` | Gestion `SIGWINCH`, recalcul géométrie |
-
-Les en-têtes publics déclarent :
-
-- `include/ui.h` : 5 fonctions de dessin (`ui_init`, `ui_draw_code`, `ui_draw_vars`, `ui_draw_results`, `ui_draw_status`, `ui_draw_help`, `ui_cleanup`)
-- `include/clipboard.h` : `clipboard_copy(const char*)`, `clipboard_available()`
-- `include/resize.h` : `resize_handle(App*)`
 
 ## Structure du projet
 
@@ -281,9 +264,10 @@ Les tests sont isolés : `test_reset_app()` est appelé automatiquement avant ch
 Les tests d'intégration (`tests/integration.sh`, cible `make test-integration`)
 exécutent le binaire réel en mode batch et vérifient stdout **et** code de
 sortie : c'est le seul endroit qui couvre `main.c` (chemin batch et CLI).
-L'interface ncurses est couverte par un smoke test pty (`tests/ui_smoke.py`,
-cible `make test-ui`) : écran initial, lancement automatique, résultat
-affiché, sortie propre — sans tests unitaires dédiés à ncurses.
+L'interface ncurses est couverte par des tests unitaires dédiés
+(`tests/test_ui.c` : fonctions de dessin et coloration syntaxique) et par un
+smoke test pty (`tests/ui_smoke.py`, cible `make test-ui`) : écran initial,
+lancement automatique, résultat affiché, sortie propre.
 
 ### Fuzzing (parseur + VM)
 
@@ -310,12 +294,8 @@ gcc -DFUZZ_STANDALONE -Iinclude -fsanitize=address,undefined \
 /tmp/fuzz_harness < build/fuzz_corpus/crash-xxxxxxxx
 ```
 
-Premiers résultats (décembre 2026) : deux `stack-buffer-overflow` dans
-les copies non bornées des tokens de la boucle `Pour` (`parser.c`) et
-une récursion d'expression non bornée (`expr.c`) — corrigés, avec tests
-de régression (imbrication profonde, longs tokens). Le fuzzing complète
-les tests unitaires : il explore des entrées adverses que les cas
-écrits à la main ne couvrent pas, en particulier sur le parseur.
+Le fuzzing complète les tests unitaires : il explore des entrées adverses
+que les cas écrits à la main ne couvrent pas, en particulier sur le parseur.
 
 ### Couverture par module
 
@@ -328,7 +308,7 @@ les tests unitaires : il explore des entrées adverses que les cas
 | `config.c` | `test_config.c` | 7 | Valeurs par défaut, aller-retour de toutes les couleurs, repli blanc, chargement INI personnalisé, création du fichier par défaut (répertoires inclus) |
 | **Total** | | **194** | (460 assertions au compteur du runner) |
 
-`utils.c`, `ui.c`, `clipboard.c`, `resize.c` n'ont pas de fichiers de test dédiés : ils sont couverts indirectement via `expr`/`vm` et les tests d'intégration (`make test-integration`) et UI smoke (`make test-ui`). La couverture de lignes (`make coverage`, gcov) atteint ~92 % sur les modules testés, `main.c` exclu — elle ne garantit pas les combinaisons sémantiques (ex. `Si` + opérateur `=`), d'où les tests d'exécution de bout en bout dans `test_vm.c`.
+`utils.c` n'a pas de fichier de test dédié : couvert indirectement via `expr`/`vm` et les tests d'intégration (`make test-integration`). La couverture de lignes (`make coverage`, gcov) atteint ~92 % sur les modules testés, `main.c` exclu — elle ne garantit pas les combinaisons sémantiques (ex. `Si` + opérateur `=`), d'où les tests d'exécution de bout en bout dans `test_vm.c`.
 
 ### Écrire un nouveau test
 

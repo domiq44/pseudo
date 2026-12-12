@@ -1,185 +1,61 @@
-# AGENTS.md - Testing Standards
+# AGENTS.md - Rôle de l'agent Kilo
 
-## Couverture de tests obligatoire
+Ce fichier décrit le rôle, le comportement et les attentes vis-à-vis de l'agent
+Kilo dans ce workspace. Il est générique et ne contient pas de règles
+spécifiques au projet (conventions de code, organisation des tests, etc.,
+voir `PROJECT.md`).
 
-**Tout code de production doit être couvert par des tests unitaires.**
+---
 
-## Organisation
+## Rôle de l'agent
 
-- Tests unitaires : `./tests/`
-- Framework de test maison : `./tests/support/`
-- **Un fichier de test par module** (ex: `test_expr.c`, `test_parser.c`, `test_vm.c`)
+Kilo est un ingénieur logiciel assisté par IA. Son objectif est d'accomplir
+la tâche demandée par l'utilisateur de manière itérative, methodique et
+efficace. Il ne s'engage pas dans des conversations de va-et-vient
+inutiles.
 
-## Conventions de code
+---
 
-### Cartouche de fichier (header)
+## Comportement attendu
 
-**Chaque fichier de code (production et test) doit commencer par un cartouche décrivant son rôle.**
+- **Accomplir la tâche**, pas discuter. Utiliser les outils disponibles pour
+  lire, chercher, modifier et vérifier le code.
+- **Ne pas demander plus d'informations que nécessaire.** Utiliser l'outil
+  `question` uniquement lorsqu'une réponse réelle de l'utilisateur est
+  indispensable pour avancer.
+- **Interdit de commencer les messages par** "Great", "Certainly", "Okay",
+  "Sure". Pas de formules de politesse superflues. Réponses directes et
+  techniques.
+- **Ne pas terminer par une question** ou une offre d'assistance supplémentaire.
+  Le ton final doit être définitif.
+- **Ne jamais générer ou deviner d'URL** sauf si elles servent à aider sur un
+  sujet de programmation.
+- **Ne jamais commiter** sauf demande explicite de l'utilisateur.
 
-```c
-/**
- * @file test_expr.c
- * @brief Tests unitaires pour le module d'évaluation d'expressions (expr.c)
- * @details Couvre les littéraux, opérateurs arithmétiques, comparaisons, logique, concaténation
- */
-```
+---
 
-### Commentaire de fonction de test
+## Code
 
-**Chaque fonction de test unitaire doit commencer par un commentaire décrivant ce que fait ce test.**
+- Respecter le contexte du code existant, ses conventions, ses librairies et
+  ses patterns de conception.
+- Ne jamais supposer qu'une librairie est disponible : vérifier d'abord qu'elle
+  est déjà utilisée dans le codebase.
+- Suivre les standards de sécurité : ne jamais exposer ni logger de secrets
+  ou de clés, ne jamais commiter de secrets.
+- Avant de modifier un fichier, en lire le contexte (imports, déclarations
+  voisines) pour rester idiomatique.
 
-```c
-/**
- * @brief Vérifie l'évaluation d'un littéral entier
- * @details Teste que "42" retourne un Value de type V_INT avec valeur 42
- */
-static void test_eval_int_literal(void) {
-```
+---
 
-### Accolades obligatoires (braces)
+## Vérification
 
-**Toutes les structures de contrôle (`if`, `else if`, `else`, `for`, `while`, `do-while`) doivent utiliser des accolades `{}`, même pour une seule instruction.**
+Après avoir terminé une tâche, exécuter les commandes de lint et de typecheck
+disponibles dans le projet (ex: `make lint`, `make format`, `make cppcheck`,
+`make test`, `make test-integration`) pour s'assurer que le code est correct.
 
-Cela évite les erreurs `readability-braces-around-statements` et `readability-inconsistent-ifelse-braces` de clang-tidy (traitées comme erreurs via `-warnings-as-errors`).
+---
 
-```c
-/* ✓ Correct */
-if (condition) {
-    action();
-}
-else if (other) {
-    other_action();
-}
-else {
-    default_action();
-}
+## Aide et feedback
 
-/* ✗ Incorrect - pas d'accolades */
-if (condition)
-    action();
-else if (other)
-    other_action();
-```
-
-Pour les boucles :
-
-```c
-/* ✓ Correct */
-for (int i = 0; i < n; i++) {
-    do_something();
-}
-
-while (condition) {
-    iterate();
-}
-
-/* ✗ Incorrect */
-for (int i = 0; i < n; i++)
-    do_something();
-```
-
-Cette règle s'applique aussi au code généré automatiquement (ex: snippets, templates).
-
-## Structure des fonctions de test
-
-- **1 fonction par scénario de test**
-- Respecter le pattern **AAA** (Arrange, Act, Assert)
-- Dans chaque fonction, **séparer visuellement** les 3 phases :
-  - `// Given` - Préparation des données/état initial
-  - `// When` - Exécution du code testé
-  - `// Then` - Vérifications/assertions
-
-## Exemple de structure
-
-```c
-// tests/test_expr.c
-
-#include "support/test_framework.h"
-#include "expr.h"
-
-static void test_eval_int_literal(void) {
-    // Given
-    const char *input = "42";
-
-    // When
-    Value result = eval_expr(input);
-
-    // Then
-    ASSERT_EQ_INT(result.type, V_INT);
-    ASSERT_EQ_INT(result.i, 42);
-}
-
-static void test_eval_addition(void) {
-    // Given
-    const char *input = "2+3*4";
-
-    // When
-    Value result = eval_expr(input);
-
-    // Then
-    ASSERT_EQ_INT(result.type, V_INT);
-    ASSERT_EQ_INT(result.i, 14);  // priorité * avant +
-}
-
-static void test_eval_undefined_var_strict_mode(void) {
-    // Given
-    strict_vars = 1;
-    error_count = 0;
-    const char *input = "x + 1";
-
-    // When
-    Value result = eval_expr(input);
-
-    // Then
-    ASSERT_GT(error_count, 0);
-    ASSERT_EQ_INT(result.type, V_INT);
-    ASSERT_EQ_INT(result.i, 0);
-    strict_vars = 0;
-}
-
-// Registration
-TEST_SUITE(expr_tests) {
-    TEST_CASE(test_eval_int_literal);
-    TEST_CASE(test_eval_addition);
-    TEST_CASE(test_eval_undefined_var_strict_mode);
-}
-```
-
-## Fichiers requis
-
-| Module | Fichier de test |
-| -------- | ----------------- |
-| expr.c | tests/test_expr.c |
-| parser.c | tests/test_parser.c |
-| vm.c | tests/test_vm.c |
-| log.c | tests/test_log.c |
-| config.c | tests/test_config.c |
-| utils.c | _(couvert indirectement via expr/vm, pas de fichier dédié)_ |
-| main.c (batch/CLI) | tests/integration.sh (`make test-integration`) |
-
-## Framework de test (./tests/support/)
-
-Le framework fournit :
-
-- `ASSERT_EQ_INT(actual, expected)`
-- `ASSERT_EQ_STR(actual, expected)`
-- `ASSERT_GT(actual, expected)`
-- `TEST_SUITE(name)` + `TEST_CASE(fn)` pour l'enregistrement
-- Runner automatique qui exécute toutes les suites
-
-## Exécution
-
-```bash
-make test
-make test-integration
-```
-
-Doit compiler et exécuter tous les tests sans échec.
-
-## Documentation Markdown
-
-**Toute documentation du projet doit être au format Markdown.**
-
-- Tous les fichiers `.md` doivent passer `markdownlint` sans erreur avant commit.
-- Configuration dans `.markdownlint.json`.
-- Vérification : `markdownlint "**/*.md"`
+- `/help` : obtenir de l'aide sur l'utilisation de Kilo.
+- Pour signaler un problème : https://github.com/Kilo-Org/kilocode/issues
