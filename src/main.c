@@ -116,6 +116,28 @@ static void draw_code(WINDOW* win, App* app)
   {
     start = 0;
   }
+
+  /* Keyword lists for classification */
+  const char* kw_control[] = {
+      "Algorithm", "Algorithme", "Begin",     "Debut",   "End",      "Fin",        "If",
+      "Si",        "Then",       "Alors",     "Else",    "Sinon",    "EndIf",      "FinSi",
+      "While",     "TantQue",    "Do",        "Faire",   "EndWhile", "FinTantQue", "For",
+      "Pour",      "To",         "A",         "From",    "De",       "Step",       "Pas",
+      "EndFor",    "FinPour",    "Next",      "Repeat",  "Repeter",  "Until",      "Jusqu",
+      "Jusqu'a",   "Variable",   "Variables", "Declare", "Afficher", "Output",     "Ecrire",
+      "Lire",      "Read",       NULL,
+  };
+  const char* kw_types[] = {
+      "Integer", "Entier", "Real",    "Reel",    "Reel",    "String",
+      "Chaine",  "Chaine", "Boolean", "Booleen", "Booleen", NULL,
+  };
+  const char* kw_bool[] = {
+      "Vrai", "Faux", "True", "False", NULL,
+  };
+  const char* kw_builtin[] = {
+      "Et", "Ou", "Non", "And", "Or", "Not", "Mod", NULL,
+  };
+
   for (int i = 0; i < height && start + i < app->nstmts; i++)
   {
     int idx = start + i;
@@ -127,31 +149,54 @@ static void draw_code(WINDOW* win, App* app)
     const char* raw_line = app->stmts[idx].raw;
     int col = 7;
     wmove(win, i + 1, col);
-    const char* keywords[] = {
-        "Algorithm", "Variable", "Begin",      "End",     "For",     "To",         "From",
-        "Output",    "If",       "Then",       "Else",    "While",   "Do",         "Repeat",
-        "Until",     "Declare",  "Algorithme", "Debut",   "Fin",     "Si",         "Alors",
-        "Sinon",     "FinSi",    "Pour",       "FinPour", "TantQue", "FinTantQue", "Repeter",
-        "Jusqu",     "Afficher", "Lire",       "Pas",     "Vrai",    "Faux",       NULL,
-    };
+
     int in_str = 0;
-    char ident[64];
+    int in_comment = 0;
+    char ident[128];
     int ident_idx = 0;
+
     for (int char_idx = 0;; char_idx++)
     {
       char current_char = raw_line[char_idx];
-      int isident = isalnum((unsigned char) current_char) || current_char == '_';
+      char next_char = raw_line[char_idx + 1];
+      int isident =
+          isalnum((unsigned char) current_char) || current_char == '_' || current_char == '\'';
+
+      /* Handle comments */
+      if (!in_str && !in_comment && current_char == '#')
+      {
+        in_comment = 1;
+      }
+      if (!in_str && !in_comment && current_char == '/' && next_char == '/')
+      {
+        in_comment = 1;
+        char_idx++; /* consume second / */
+      }
+
+      if (in_comment)
+      {
+        wattron(win, COLOR_PAIR(13));
+        waddch(win, current_char);
+        if (current_char == '\0')
+        {
+          wattroff(win, COLOR_PAIR(13));
+          break;
+        }
+        continue;
+      }
+
       if (in_str)
       {
-        wattron(win, COLOR_PAIR(2));
+        wattron(win, COLOR_PAIR(7));
         if (current_char == '"')
         {
           waddch(win, current_char);
-          wattroff(win, COLOR_PAIR(2));
+          wattroff(win, COLOR_PAIR(7));
           in_str = 0;
         }
         else if (current_char == '\0')
         {
+          wattroff(win, COLOR_PAIR(7));
           break;
         }
         else
@@ -164,9 +209,10 @@ static void draw_code(WINDOW* win, App* app)
         }
         continue;
       }
+
       if (isident)
       {
-        if (ident_idx < 63)
+        if (ident_idx < 127)
         {
           ident[ident_idx++] = current_char;
         }
@@ -176,34 +222,131 @@ static void draw_code(WINDOW* win, App* app)
         if (ident_idx > 0)
         {
           ident[ident_idx] = 0;
-          int iskw = 0;
-          for (int k = 0; keywords[k]; k++)
+          int token_type = 0; /* 0=variable, 1=keyword, 2=type, 3=boolean, 4=builtin */
+
+          /* Check keyword categories (case-insensitive) */
+          for (int k = 0; kw_control[k]; k++)
           {
-            if (!strcasecmp(ident, keywords[k]))
+            if (!strcasecmp(ident, kw_control[k]))
             {
-              iskw = 1;
+              token_type = 1;
               break;
             }
           }
-          if (iskw)
+          if (!token_type)
           {
-            wattron(win, COLOR_PAIR(1) | A_BOLD);
+            for (int k = 0; kw_types[k]; k++)
+            {
+              if (!strcasecmp(ident, kw_types[k]))
+              {
+                token_type = 2;
+                break;
+              }
+            }
           }
+          if (!token_type)
+          {
+            for (int k = 0; kw_bool[k]; k++)
+            {
+              if (!strcasecmp(ident, kw_bool[k]))
+              {
+                token_type = 3;
+                break;
+              }
+            }
+          }
+          if (!token_type)
+          {
+            for (int k = 0; kw_builtin[k]; k++)
+            {
+              if (!strcasecmp(ident, kw_builtin[k]))
+              {
+                token_type = 4;
+                break;
+              }
+            }
+          }
+
+          static const struct
+          {
+            int pair;
+            int attr;
+          } token_colors[] = {
+              {10, 0},      /* 0: variable */
+              {5, A_BOLD},  /* 1: keyword */
+              {6, 0},       /* 2: type */
+              {11, A_BOLD}, /* 3: boolean */
+              {12, 0},      /* 4: builtin */
+          };
+          int pair = token_colors[token_type].pair;
+          int attr = token_colors[token_type].attr;
+          wattron(win, (int) (COLOR_PAIR(pair) | (unsigned) attr));
           wprintw(win, "%s", ident);
-          if (iskw)
-          {
-            wattroff(win, COLOR_PAIR(1) | A_BOLD);
-          }
+          wattroff(win, (int) (COLOR_PAIR(pair) | (unsigned) attr));
           ident_idx = 0;
         }
+
+        /* Handle operators and punctuation */
         if (current_char == '"')
         {
           in_str = 1;
-          wattron(win, COLOR_PAIR(2));
+          wattron(win, COLOR_PAIR(7));
           waddch(win, current_char);
+        }
+        else if (current_char == '<' && next_char == '-')
+        {
+          wattron(win, COLOR_PAIR(9) | A_BOLD);
+          wprintw(win, "<-");
+          wattroff(win, COLOR_PAIR(9) | A_BOLD);
+          char_idx++; /* consume - */
+        }
+        else if ((current_char == '<' && (next_char == '>' || next_char == '=')) ||
+                 (current_char == '>' && next_char == '='))
+        {
+          wattron(win, COLOR_PAIR(9));
+          waddch(win, current_char);
+          waddch(win, next_char);
+          wattroff(win, COLOR_PAIR(9));
+          char_idx++; /* consume second char */
+        }
+        else if (current_char == '+' || current_char == '-' || current_char == '*' ||
+                 current_char == '/' || current_char == '%' || current_char == '=' ||
+                 current_char == '<' || current_char == '>' || current_char == '(' ||
+                 current_char == ')' || current_char == ',' || current_char == ':' ||
+                 current_char == ';')
+        {
+          int is_operator = (current_char == '+' || current_char == '-' || current_char == '*' ||
+                             current_char == '/' || current_char == '%' || current_char == '=' ||
+                             current_char == '<' || current_char == '>');
+          if (is_operator)
+          {
+            wattron(win, COLOR_PAIR(9));
+          }
+          waddch(win, current_char);
+          if (is_operator)
+          {
+            wattroff(win, COLOR_PAIR(9));
+          }
         }
         else if (current_char == '\0')
         {
+        }
+        else if (isdigit((unsigned char) current_char) ||
+                 (current_char == '.' && isdigit((unsigned char) next_char)))
+        {
+          /* Number literal - collect full number */
+          wattron(win, COLOR_PAIR(8));
+          waddch(win, current_char);
+          int num_idx = char_idx + 1;
+          while (raw_line[num_idx] &&
+                 (isdigit((unsigned char) raw_line[num_idx]) || raw_line[num_idx] == '.' ||
+                  (raw_line[num_idx] == 'e' || raw_line[num_idx] == 'E')))
+          {
+            waddch(win, raw_line[num_idx]);
+            num_idx++;
+          }
+          wattroff(win, COLOR_PAIR(8));
+          char_idx = num_idx - 1;
         }
         else
         {
@@ -219,7 +362,8 @@ static void draw_code(WINDOW* win, App* app)
         break;
       }
     }
-    wattroff(win, COLOR_PAIR(2));
+    wattroff(win, COLOR_PAIR(7));
+    wattroff(win, COLOR_PAIR(13));
     if (idx == app->pc)
     {
       wattroff(win, A_REVERSE);
@@ -345,10 +489,21 @@ static void run_ui(App* app)
   if (has_colors())
   {
     start_color();
+    /* UI colors */
     init_pair(1, (short) cfg.code_fg, (short) cfg.code_bg);
     init_pair(2, (short) cfg.var_fg, (short) cfg.var_bg);
     init_pair(3, (short) cfg.result_fg, (short) cfg.result_bg);
     init_pair(4, (short) cfg.status_fg, (short) cfg.status_bg);
+    /* Syntax highlighting colors */
+    init_pair(5, (short) cfg.kw_fg, (short) cfg.kw_bg);            /* Keywords */
+    init_pair(6, (short) cfg.type_fg, (short) cfg.type_bg);        /* Types */
+    init_pair(7, (short) cfg.str_fg, (short) cfg.str_bg);          /* Strings */
+    init_pair(8, (short) cfg.num_fg, (short) cfg.num_bg);          /* Numbers */
+    init_pair(9, (short) cfg.op_fg, (short) cfg.op_bg);            /* Operators */
+    init_pair(10, (short) cfg.var_fg2, (short) cfg.var_bg2);       /* Variables */
+    init_pair(11, (short) cfg.bool_fg, (short) cfg.bool_bg);       /* Booleans */
+    init_pair(12, (short) cfg.builtin_fg, (short) cfg.builtin_bg); /* Builtins */
+    init_pair(13, (short) cfg.comment_fg, (short) cfg.comment_bg); /* Comments */
   }
   int rows;
   int cols;

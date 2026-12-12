@@ -9,10 +9,24 @@
 
 typedef struct
 {
+  /* UI colors */
   int code_fg, code_bg;
   int var_fg, var_bg;
   int result_fg, result_bg;
   int status_fg, status_bg;
+
+  /* Syntax highlighting colors */
+  int kw_fg, kw_bg;           /* Keywords (control flow, declarations, I/O) */
+  int type_fg, type_bg;       /* Type names (entier, reel, chaine, etc.) */
+  int str_fg, str_bg;         /* String literals */
+  int num_fg, num_bg;         /* Numbers (integers, floats) */
+  int op_fg, op_bg;           /* Operators (+, -, *, /, %, =, <>, <=, >=, <, >, <-) */
+  int var_fg2, var_bg2;       /* Variable identifiers */
+  int bool_fg, bool_bg;       /* Boolean literals (Vrai, Faux, True, False) */
+  int builtin_fg, builtin_bg; /* Built-in functions/constants */
+  int comment_fg, comment_bg; /* Comments */
+
+  /* Shortcuts */
   char key_step;
   char key_run;
   char key_pause;
