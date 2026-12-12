@@ -11,6 +11,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+typedef enum
+{
+  FOCUS_CODE = 0,
+  FOCUS_VARS = 1,
+  FOCUS_RESULTS = 2,
+} FocusPanel;
+
 static App app;
 
 static char filebuf[MAX_FILE_SIZE];
@@ -39,8 +46,8 @@ static void load_file(App* app, const char* path)
 
 /* ---------- UI ---------- */
 
-static void draw_vars(WINDOW* win, App* app, int scroll_offset, bool focused,
-                      int sel_start, int sel_end)
+static void draw_vars(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start,
+                      int sel_end)
 {
   werase(win);
   if (focused)
@@ -101,8 +108,8 @@ static void draw_vars(WINDOW* win, App* app, int scroll_offset, bool focused,
   wrefresh(win);
 }
 
-static void draw_results(WINDOW* win, App* app, int scroll_offset, bool focused,
-                         int sel_start, int sel_end)
+static void draw_results(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start,
+                         int sel_end)
 {
   werase(win);
   if (focused)
@@ -167,8 +174,8 @@ static void draw_results(WINDOW* win, App* app, int scroll_offset, bool focused,
   wrefresh(win);
 }
 
-static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused,
-                      int sel_start, int sel_end)
+static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start,
+                      int sel_end)
 {
   werase(win);
   if (focused)
@@ -471,21 +478,41 @@ static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused,
   wrefresh(win);
 }
 
-static void draw_status(WINDOW* win, App* app, int speed_ms, int cols, int rows, int focus)
+static void draw_status(WINDOW* win, App* app, int speed_ms, int cols, int rows,
+                        FocusPanel focus) // NOLINT(bugprone-easily-swappable-parameters)
 {
   wattron(win, COLOR_PAIR(4));
   const char* focus_names[3] = {"Code", "Variables", "Resultats"};
-  mvwprintw(win, 0, 0,
-            "[Tab]focus [%s] [Up/Down]scroll [PgUp/PgDn]page [Home/End]jump "
-            "[space]step [a]auto [p]pause [r]replay [+/-]speed [1/2/3]copy "
-            "[q]quit  speed=%dms pc=%d/%d  cols=%d rows=%d nstmts=%d%s",
-            focus_names[focus], speed_ms, app->pc + 1, app->nstmts, cols, rows, app->nstmts,
-            app->strict_vars ? " [STRICT]" : "");
+  /* Build status line in parts, then truncate to fit cols */
+  char buf[1024];
+  int pos = 0;
+  pos += snprintf(buf + pos, sizeof(buf) - pos,
+                  "[Tab]focus [%s] [Up/Down]scroll [PgUp/PgDn]page [Home/End]jump ",
+                  focus_names[focus]);
+  pos += snprintf(buf + pos, sizeof(buf) - pos,
+                  "[space]step [a]auto [p]pause [r]replay [+/-]speed [1/2/3]copy ");
+  pos +=
+      snprintf(buf + pos, sizeof(buf) - pos,
+               "[q]quit  speed=%dms pc=%d/%d  cols=%d rows=%d nstmts=%d%s", speed_ms, app->pc + 1,
+               app->nstmts, cols, rows, app->nstmts, app->strict_vars ? " [STRICT]" : "");
+  /* Truncate with ellipsis if too long */
+  if (pos >= cols)
+  {
+    pos = cols - 1;
+    if (pos > 3)
+    {
+      buf[pos - 3] = '.';
+      buf[pos - 2] = '.';
+      buf[pos - 1] = '.';
+    }
+    buf[pos] = '\0';
+  }
+  mvwprintw(win, 0, 0, "%s", buf);
   wattroff(win, COLOR_PAIR(4));
   wrefresh(win);
 }
 
-static void copy_selection_to_clipboard(int focus, App* app, int sel_start, int sel_end)
+static void copy_selection_to_clipboard(FocusPanel focus, App* app, int sel_start, int sel_end)
 {
   FILE* clip = NULL;
   if (access("/usr/bin/xclip", X_OK) == 0)
@@ -510,14 +537,14 @@ static void copy_selection_to_clipboard(int focus, App* app, int sel_start, int 
   }
   int start = sel_start < sel_end ? sel_start : sel_end;
   int end = sel_start < sel_end ? sel_end : sel_start;
-  if (focus == 0) /* Code */
+  if (focus == FOCUS_CODE) /* Code */
   {
     for (int i = start; i <= end && i < app->nstmts; i++)
     {
       fprintf(clip, "%s\n", app->stmts[i].raw);
     }
   }
-  else if (focus == 1) /* Variables */
+  else if (focus == FOCUS_VARS) /* Variables */
   {
     for (int i = start; i <= end && i < app->nvars; i++)
     {
@@ -540,7 +567,7 @@ static void copy_selection_to_clipboard(int focus, App* app, int sel_start, int 
       }
     }
   }
-  else if (focus == 2) /* Results */
+  else if (focus == FOCUS_RESULTS) /* Results */
   {
     char copy[4096];
     snprintf(copy, sizeof(copy), "%s", app->results);
@@ -695,7 +722,7 @@ static void run_ui(App* app)
   reset_exec(app);
   int key;
   int auto_run = 0;
-  int focus = 0; /* 0=code, 1=vars, 2=results */
+  FocusPanel focus = FOCUS_CODE;
   int code_scroll = 0;
   int vars_scroll = 0;
   int results_scroll = 0;
@@ -709,12 +736,9 @@ static void run_ui(App* app)
   bool selecting = false;
   while (1)
   {
-    draw_code(wcode, app, code_scroll, focus == 0,
-              code_sel_start, code_sel_end);
-    draw_vars(wvar, app, vars_scroll, focus == 1,
-              vars_sel_start, vars_sel_end);
-    draw_results(wres, app, results_scroll, focus == 2,
-                 res_sel_start, res_sel_end);
+    draw_code(wcode, app, code_scroll, focus == 0, code_sel_start, code_sel_end);
+    draw_vars(wvar, app, vars_scroll, focus == 1, vars_sel_start, vars_sel_end);
+    draw_results(wres, app, results_scroll, focus == 2, res_sel_start, res_sel_end);
     draw_status(wstatus, app, app->speed_ms, cols, rows, focus);
     wrefresh(wstatus);
     if (auto_run && app->running && !app->paused)
