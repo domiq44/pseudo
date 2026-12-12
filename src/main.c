@@ -46,7 +46,7 @@ static void draw_vars(WINDOW* win, App* app, int scroll_offset, bool focused)
   {
     wattron(win, A_BOLD);
     box(win, 0, 0);
-    mvwprintw(win, 0, 2, " Variables \x18\x19 ");
+    mvwprintw(win, 0, 2, " Variables ^v ");
     wattroff(win, A_BOLD);
   }
   else
@@ -97,7 +97,7 @@ static void draw_results(WINDOW* win, App* app, int scroll_offset, bool focused)
   {
     wattron(win, A_BOLD);
     box(win, 0, 0);
-    mvwprintw(win, 0, 2, " Resultats \x18\x19 ");
+    mvwprintw(win, 0, 2, " Resultats ^v ");
     wattroff(win, A_BOLD);
   }
   else
@@ -152,7 +152,7 @@ static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused)
   {
     wattron(win, A_BOLD);
     box(win, 0, 0);
-    mvwprintw(win, 0, 2, " Code \x18\x19 ");
+    mvwprintw(win, 0, 2, " Code ^v ");
     wattroff(win, A_BOLD);
   }
   else
