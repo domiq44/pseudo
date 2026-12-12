@@ -478,39 +478,78 @@ static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused, in
   wrefresh(win);
 }
 
-static void draw_status(WINDOW* win, App* app, int speed_ms, int cols,
-                        int rows, // NOLINT(bugprone-easily-swappable-parameters)
+static void draw_status(WINDOW* win, App* app, int speed_ms, int cols, // NOLINT(bugprone-easily-swappable-parameters)
                         FocusPanel focus)
 {
   wattron(win, COLOR_PAIR(4));
   const char* focus_names[3] = {"Code", "Variables", "Resultats"};
-  /* Build status line in parts, then truncate to fit cols */
-  char buf[1024];
-  int pos = 0;
-  pos += snprintf(buf + pos, sizeof(buf) - pos,
-                  "[Tab]focus [%s] [Up/Down]scroll [PgUp/PgDn]page [Home/End]jump ",
-                  focus_names[focus]);
-  pos += snprintf(buf + pos, sizeof(buf) - pos,
-                  "[space]step [a]auto [p]pause [r]replay [+/-]speed [1/2/3]copy ");
-  pos +=
-      snprintf(buf + pos, sizeof(buf) - pos,
-               "[q]quit  speed=%dms pc=%d/%d  cols=%d rows=%d nstmts=%d%s", speed_ms, app->pc + 1,
-               app->nstmts, cols, rows, app->nstmts, app->strict_vars ? " [STRICT]" : "");
-  /* Truncate with ellipsis if too long */
-  if (pos >= cols)
+  /* Minimal status: focus, speed, PC, strict mode */
+  char buf[256];
+  snprintf(buf, sizeof(buf), "[%s] speed=%dms pc=%d/%d%s  [h]help", focus_names[focus], speed_ms,
+           app->pc + 1, app->nstmts, app->strict_vars ? " [STRICT]" : "");
+  if ((int) strlen(buf) >= cols)
   {
-    pos = cols - 1;
-    if (pos > 3)
-    {
-      buf[pos - 3] = '.';
-      buf[pos - 2] = '.';
-      buf[pos - 1] = '.';
-    }
-    buf[pos] = '\0';
+    buf[cols - 1] = '\0';
   }
   mvwprintw(win, 0, 0, "%s", buf);
   wattroff(win, COLOR_PAIR(4));
   wrefresh(win);
+}
+
+static void draw_help(WINDOW* parent, int cols, int rows, // NOLINT(bugprone-easily-swappable-parameters)
+                        const Config* cfg)
+{
+  int help_h = 22;
+  int help_w = 68;
+  int help_y = (rows - help_h) / 2;
+  int help_x = (cols - help_w) / 2;
+  if (help_y < 0)
+  {
+    help_y = 0;
+  }
+  if (help_x < 0)
+  {
+    help_x = 0;
+  }
+  WINDOW* help = newwin(help_h, help_w, help_y, help_x);
+  wbkgd(help, COLOR_PAIR(4));
+  box(help, 0, 0);
+  mvwprintw(help, 0, (help_w - 10) / 2, " AIDE ");
+  char line[256];
+  int row = 1;
+  mvwprintw(help, row++, 2, "Navigation:");
+  snprintf(line, sizeof(line), "  Tab / Shift+Tab   Changer panneau (Code/Variables/Resultats)");
+  mvwprintw(help, row++, 2, "%s", line);
+  mvwprintw(help, row++, 2, "  Haut / Bas        Defiler le panneau actif");
+  mvwprintw(help, row++, 2, "  Shift+Haut/Bas    Selectionner du texte");
+  mvwprintw(help, row++, 2, "  PageHaut/PageBas  Defiler par page");
+  mvwprintw(help, row++, 2, "  Origine / Fin     Debut / fin du panneau");
+  row++;
+  mvwprintw(help, row++, 2, "Execution:");
+  snprintf(line, sizeof(line), "  %c                 Etape par etape",
+           cfg->key_step == ' ' ? 'E' : cfg->key_step);
+  mvwprintw(help, row++, 2, "%s", line);
+  snprintf(line, sizeof(line), "  %c                 Auto-execution", cfg->key_run);
+  mvwprintw(help, row++, 2, "%s", line);
+  snprintf(line, sizeof(line), "  %c                 Pause / Reprise", cfg->key_pause);
+  mvwprintw(help, row++, 2, "%s", line);
+  snprintf(line, sizeof(line), "  %c                 Replay (reset)", cfg->key_reset);
+  mvwprintw(help, row++, 2, "%s", line);
+  mvwprintw(help, row++, 2, "  + / -             Accelerer / Ralentir");
+  row++;
+  mvwprintw(help, row++, 2, "Presse-papier:");
+  mvwprintw(help, row++, 2, "  1 / 2 / 3         Copier tout le panneau (code/vars/resultats)");
+  mvwprintw(help, row++, 2, "  Ctrl+C            Copier la selection");
+  mvwprintw(help, row++, 2, "  Echap             Effacer la selection");
+  row++;
+  snprintf(line, sizeof(line), "  %c                 Quitter  |  h / ?  Afficher cette aide",
+           cfg->key_quit);
+  mvwprintw(help, row++, 2, "%s", line);
+  wrefresh(help);
+  wgetch(help); /* Wait for key press */
+  delwin(help);
+  touchwin(parent);
+  wrefresh(parent);
 }
 
 static void copy_selection_to_clipboard(FocusPanel focus, App* app, int sel_start, int sel_end)
@@ -740,7 +779,7 @@ static void run_ui(App* app)
     draw_code(wcode, app, code_scroll, focus == 0, code_sel_start, code_sel_end);
     draw_vars(wvar, app, vars_scroll, focus == 1, vars_sel_start, vars_sel_end);
     draw_results(wres, app, results_scroll, focus == 2, res_sel_start, res_sel_end);
-    draw_status(wstatus, app, app->speed_ms, cols, rows, focus);
+    draw_status(wstatus, app, app->speed_ms, cols, focus);
     wrefresh(wstatus);
     if (auto_run && app->running && !app->paused)
     {
@@ -1058,6 +1097,11 @@ static void run_ui(App* app)
       vars_sel_start = vars_sel_end = -1;
       res_sel_start = res_sel_end = -1;
       selecting = false;
+    }
+    /* Help screen with h or ? */
+    if (key == 'h' || key == '?')
+    {
+      draw_help(stdscr, cols, rows, &cfg);
     }
     if (key == KEY_RESIZE)
     {

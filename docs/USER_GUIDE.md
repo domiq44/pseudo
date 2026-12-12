@@ -229,7 +229,12 @@ Ou directement :
 | `r` | Replay (réinitialiser) |
 | `+` / `-` | Accélérer / ralentir |
 | `1` / `2` / `3` | Copier tout le code / variables / résultats dans le presse-papier |
+| `h` / `?` | Afficher l'aide complète (fenêtre modale) |
 | `q` | Quitter |
+
+La barre de statut affiche maintenant l'essentiel : panneau actif, vitesse, PC, mode strict.
+L'aide complète (tous les raccourcis, navigation, exécution, presse-papier) s'affiche via `h` ou `?`
+dans une fenêtre modale centrée. Fermez-la avec n'importe quelle touche.
 
 L'interface affiche trois panneaux : le code (avec surbrillance de la ligne courante
 et des mots-clés français et anglais), les variables et leurs valeurs, les
@@ -239,6 +244,10 @@ inverse. Les raccourcis `1`/`2`/`3` copient **tout** le contenu du panneau
 correspondant, tandis que `Ctrl+C` ne copie que la **sélection en cours**
 (presse-papier système via `xclip` sous Linux, `pbcopy` sous macOS ; sans effet
 si aucun des deux n'est installé).
+
+Tous les raccourcis sont personnalisables via la section `[shortcuts]` de
+`config.ini` (ex: `key_step=space`, `key_run=a`, `key_pause=p`, `key_reset=r`,
+`key_quit=q`). L'aide affiche les touches effectives selon votre configuration.
 
 ## Configuration
 
