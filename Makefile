@@ -17,7 +17,7 @@ LDFLAGS ?= -lncurses -ltinfo
 BUILD_DIR := build
 
 # Fichiers sources de production et cœur (hors point d'entrée)
-SRC = src/expr.c src/parser.c src/vm.c src/log.c src/main.c src/utils.c src/config.c
+SRC = src/expr.c src/parser.c src/vm.c src/log.c src/main.c src/utils.c src/config.c src/ui.c src/clipboard.c src/resize.c
 CORE_SRC = $(filter-out src/main.c,$(SRC))
 
 # Fichiers de tests
@@ -26,7 +26,7 @@ TESTS = tests/test_expr.c tests/test_parser.c tests/test_vm.c tests/test_log.c t
 TEST_RUNNER = tests/test_runner.c
 
 # En-têtes publics soumis au formatage
-HEADERS = include/app.h include/expr.h include/parser.h include/vm.h include/log.h include/utils.h include/config.h
+HEADERS = include/app.h include/expr.h include/parser.h include/vm.h include/log.h include/utils.h include/config.h include/ui.h include/clipboard.h include/resize.h
 
 # Objets par variante (un répertoire par ensemble de drapeaux)
 OBJ_DIR       := $(BUILD_DIR)/obj

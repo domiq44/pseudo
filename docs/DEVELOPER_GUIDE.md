@@ -29,7 +29,10 @@ L'application suit une architecture modulaire avec séparation des responsabilit
 | Journalisation | `src/log.c` / `include/log.h` | Logs horodatés (INFO/WARN/ERROR/TRACE) |
 | Utilitaires | `src/utils.c` / `include/utils.h` | `safe_strcpy`, `safe_strcat` |
 | Configuration | `src/config.c` / `include/config.h` | Fichier INI utilisateur (couleurs UI + coloration syntaxique, raccourcis) |
-| Point d'entrée / UI | `src/main.c` | CLI, interface ncurses, contrôleur d'exécution, coloration syntaxique |
+| Interface ncurses | `src/ui.c` / `include/ui.h` | Dessin panneaux, coloration syntaxique, barre de statut, écran d'aide, sélection texte |
+| Presse-papiers | `src/clipboard.c` / `include/clipboard.h` | Copie sélection vers presse-papiers système (xclip/pbcopy) |
+| Redimensionnement | `src/resize.c` / `include/resize.h` | Gestion `SIGWINCH`, recalcul géométrie panneaux |
+| Point d'entrée / CLI | `src/main.c` | Arguments, chargement fichier, orchestration, boucle événementielle |
 
 Le contexte `App*` est passé explicitement aux fonctions du cœur
 (`expr`/`parser`/`vm`). Exceptions assumées, limitées au processus : curseur
@@ -91,10 +94,15 @@ globale, réinitialisée entre cas.
   (`vm.c`), et tampon de résultats saturé compté une seule fois
   (`results_truncated` dans `append_result`, réinitialisé par
   `reset_exec`).
+- **Boucles `Pour` imbriquées dans `TantQue` / `Repeter`** : au redémarrage
+  de la boucle extérieure (`ST_ENDWHILE`, `ST_UNTIL`), les drapeaux
+  `FOR.initialized` des `Pour` internes sont remis à zéro afin que chaque
+  itération réinitialise correctement l'indice de boucle (correction
+  `vm.c` lignes ~528-540 et ~670-690).
 
 ### Coloration syntaxique (ncurses UI)
 
-La fonction `draw_code()` dans `main.c` implémente un lexeur complet
+La fonction `draw_code()` dans `src/ui.c` implémente un lexeur complet
 pour la coloration syntaxique style IDE. Elle utilise 13 paires de
 couleurs ncurses (paires 5–13), toutes configurables via `config.ini`
 (section `[colors]`):
@@ -125,6 +133,65 @@ La sélection de la couleur se fait via un tableau de correspondance
 `token_colors[]` évitant les `switch` répétitifs (lint `bugprone-branch-clone`).
 Les attributs `A_BOLD` s'appliquent aux mots-clés et booléens.
 
+### Améliorations UI ncurses (décembre 2026)
+
+L'interface a été enrichie de fonctionnalités type IDE :
+
+#### Panneaux scrollables et focalisables
+
+- Trois panneaux : Code (gauche), Variables (haut-droit), Résultats (bas-droit)
+- Navigation : `Tab` / `Shift+Tab` pour cycler le focus
+- Défilement par panneau : `Up`/`Down`, `PgUp`/`PgDn`, `Home`/`End`
+- Indicateurs visuels : titre du panneau focalisé en **gras** avec flèches `^v`,
+  ligne sélectionnée en vidéo inverse
+
+#### Sélection de texte et copie
+
+- `Shift+Up` / `Shift+Down` : étendre la sélection (lignes)
+- `Escape` : effacer la sélection
+- `Ctrl+C` : copier les lignes sélectionnées vers le presse-papiers système
+  (`xclip -selection clipboard` sur Linux, `pbcopy` sur macOS)
+- La sélection est effacée automatiquement au changement de focus ou au replay
+
+#### Barre de statut minimaliste
+
+Format : `[Focus] speed=Xms pc=Y/Z [STRICT] [h]help`
+
+- Focus : Code / Variables / Resultats
+- Vitesse d'exécution courante
+- Compteur d'instructions (PC / total)
+- Indicateur mode strict si actif
+- Troncature par ellipsis si largeur insuffisante
+
+#### Écran d'aide modal
+
+- `h` ou `?` : affiche une superposition avec raccourcis classés
+  (Navigation, Exécution, Sélection/Copie, Panneaux, Divers)
+- Attend une touche pour fermer (toute touche = retour)
+
+#### Enum `FocusPanel`
+
+Ajoutée dans `include/ui.h` pour éviter les avertissements `clang-tidy`
+`bugprone-easily-swappable-parameters` sur les paramètres `int` adjacents
+des fonctions de dessin.
+
+### Refactorisation SRP (décembre 2026)
+
+`main.c` a été découpé pour respecter le principe de responsabilité unique :
+
+| Ancien | Nouveau | Responsabilité |
+| ------ | ------- | ---------------- |
+| `main.c` (~1233 lignes) | `main.c` (~300 lignes) | CLI, chargement fichier, orchestration, boucle événementielle |
+| — | `src/ui.c` + `include/ui.h` | Tout le dessin ncurses (panneaux, code, variables, résultats, statut, aide) |
+| — | `src/clipboard.c` + `include/clipboard.h` | Copie presse-papiers (xclip/pbcopy) |
+| — | `src/resize.c` + `include/resize.h` | Gestion `SIGWINCH`, recalcul géométrie |
+
+Les en-têtes publics déclarent :
+
+- `include/ui.h` : 5 fonctions de dessin (`ui_init`, `ui_draw_code`, `ui_draw_vars`, `ui_draw_results`, `ui_draw_status`, `ui_draw_help`, `ui_cleanup`)
+- `include/clipboard.h` : `clipboard_copy(const char*)`, `clipboard_available()`
+- `include/resize.h` : `resize_handle(App*)`
+
 ## Structure du projet
 
 ```text
@@ -135,15 +202,21 @@ Les attributs `A_BOLD` s'appliquent aux mots-clés et booléens.
 │   ├── vm.h              # find_var(), add_var(), reset_exec(), step_one()
 │   ├── log.h             # log_init(), log_info(), log_warn(), log_error(), log_trace()
 │   ├── utils.h           # safe_strcpy(), safe_strcat()
-│   └── config.h          # config_load(), config_save(), config_color_from_name()
+│   ├── config.h          # config_load(), config_save(), config_color_from_name()
+│   ├── ui.h              # ui_init(), ui_draw_code(), ui_draw_vars(), ui_draw_results(), ui_draw_status(), ui_draw_help(), ui_cleanup()
+│   ├── clipboard.h       # clipboard_copy(), clipboard_available()
+│   └── resize.h          # resize_handle()
 ├── src/                  # Implémentation
 │   ├── expr.c            # Évaluateur d'expressions
 │   ├── parser.c          # Analyseur syntaxique
 │   ├── vm.c              # Machine virtuelle
 │   ├── log.c             # Implémentation logging
-│   ├── main.c            # CLI, UI ncurses, contrôleur
+│   ├── main.c            # CLI, chargement fichier, orchestration, boucle événementielle
 │   ├── utils.c           # Utilitaires de chaînes
-│   └── config.c          # Configuration INI utilisateur
+│   ├── config.c          # Configuration INI utilisateur
+│   ├── ui.c              # Dessin ncurses complet (panneaux, coloration, statut, aide, sélection)
+│   ├── clipboard.c       # Presse-papiers système (xclip/pbcopy)
+│   └── resize.c          # Gestion redimensionnement terminal (SIGWINCH)
 ├── tests/                # Tests unitaires et d'intégration
 │   ├── support/          # Framework de test maison
 │   │   ├── test_framework.h
@@ -157,7 +230,7 @@ Les attributs `A_BOLD` s'appliquent aux mots-clés et booléens.
 │   ├── fuzz_parser.c     # Harnais de fuzzing libFuzzer (make fuzz)
 │   └── test_runner.c     # Runner principal
 ├── data/                 # Exemples de pseudo-code
-│   ├── 01_…16_*.txt      # Série ordonnée (catalogue : data/README.md)
+│   ├── 01_…32_*.txt      # Série ordonnée (catalogue : data/README.md)
 │   └── README.md         # Catalogue des exemples et résultats attendus
 ├── docs/
 │   ├── USER_GUIDE.md     # Guide utilisateur
@@ -250,16 +323,12 @@ les tests unitaires : il explore des entrées adverses que les cas
 | ------ | --------------- | --- | ------- |
 | `expr.c` | `test_expr.c` | 62 | Littéraux, opérateurs dont `and/or/not`, comparaisons, concaténation, gardes `/ 0` et `% 0`, erreurs de type, débordements entiers, court-circuit `et/ou`, imbrication profonde |
 | `parser.c` | `test_parser.c` | 42 | Classification dont `Si/TantQue/Jusqu'a` avec `=`, normalisation EN→FR, matching typé et diagnostics de blocs, dépassement de `MAX_STMTS` |
-| `vm.c` | `test_vm.c` | 76 | Assignation typée, boucles (dont pas invalide et longs tokens), conditions, E/S batch (`Lire` : EOF, invalide, virgule décimale, débordement), plafond d'étapes, dépassements `MAX_VARS` et tampon de résultats, mode strict, `Afficher` avec virgules en chaîne, types accentués via `Lire`, programmes anglais |
+| `vm.c` | `test_vm.c` | 76 | Assignation typée, boucles (dont pas invalide et longs tokens), conditions, E/S batch (`Lire` : EOF, invalide, virgule décimale, débordement), plafond d'étapes, dépassements `MAX_VARS` et tampon de résultats, mode strict, `Afficher` avec virgules en chaîne, types accentués via `Lire`, programmes anglais, **réinitialisation `FOR` dans boucles externes** |
 | `log.c` | `test_log.c` | 7 | Initialisation, niveaux, timestamp, NULL |
 | `config.c` | `test_config.c` | 7 | Valeurs par défaut, aller-retour de toutes les couleurs, repli blanc, chargement INI personnalisé, création du fichier par défaut (répertoires inclus) |
 | **Total** | | **194** | (460 assertions au compteur du runner) |
 
-`utils.c` n'a pas de fichier de test dédié : il est couvert indirectement
-via `expr` et `vm`. La couverture de lignes (`make coverage`, gcov) atteint
-~92 % sur les modules testés, `main.c` exclu — elle ne garantit pas les
-combinaisons sémantiques (ex. `Si` + opérateur `=`), d'où les tests
-d'exécution de bout en bout dans `test_vm.c`.
+`utils.c`, `ui.c`, `clipboard.c`, `resize.c` n'ont pas de fichiers de test dédiés : ils sont couverts indirectement via `expr`/`vm` et les tests d'intégration (`make test-integration`) et UI smoke (`make test-ui`). La couverture de lignes (`make coverage`, gcov) atteint ~92 % sur les modules testés, `main.c` exclu — elle ne garantit pas les combinaisons sémantiques (ex. `Si` + opérateur `=`), d'où les tests d'exécution de bout en bout dans `test_vm.c`.
 
 ### Écrire un nouveau test
 
@@ -362,5 +431,6 @@ Voir `AGENTS.md` pour les standards complets. Résumé :
 - **Pattern AAA** dans les tests (Given / When / Then)
 - **1 fonction par scénario de test**
 - **Un fichier de test par module**
+- **Accolades obligatoires** sur toutes les structures de contrôle (`if`, `else if`, `else`, `for`, `while`, `do-while`) — même pour une seule instruction (lint `readability-braces-around-statements`, `readability-inconsistent-ifelse-braces` traités comme erreurs via `-warnings-as-errors`)
 - Formatage : LLVM, 2 espaces, 100 colonnes, Allman braces
 - Documentation : format Markdown, validée par `markdownlint`

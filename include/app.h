@@ -104,4 +104,11 @@ typedef struct
   int batch;
 } App;
 
+typedef enum
+{
+  FOCUS_CODE = 0,
+  FOCUS_VARS = 1,
+  FOCUS_RESULTS = 2,
+} FocusPanel;
+
 #endif
