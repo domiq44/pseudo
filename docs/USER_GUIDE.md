@@ -218,22 +218,27 @@ Ou directement :
 | -------- | -------- |
 | `Tab` / `Shift+Tab` | Changer le panneau actif (Code → Variables → Résultats) |
 | `↑` / `↓` | Défiler le panneau actif (ligne par ligne) |
+| `Shift+↑` / `Shift+↓` | Sélectionner du texte (étendre la sélection) |
 | `Page↑` / `Page↓` | Défiler le panneau actif (page par page) |
 | `Origine` / `Fin` | Aller au début / à la fin du panneau actif |
+| `Ctrl+C` | Copier la sélection dans le presse-papier |
+| `Échap` | Effacer la sélection |
 | `Espace` | Exécuter une étape |
 | `a` | Lancer l'auto-exécution |
 | `p` | Pause / reprise |
 | `r` | Replay (réinitialiser) |
 | `+` / `-` | Accélérer / ralentir |
-| `1` / `2` / `3` | Copier le code / variables / résultats dans le presse-papier |
+| `1` / `2` / `3` | Copier tout le code / variables / résultats dans le presse-papier |
 | `q` | Quitter |
 
 L'interface affiche trois panneaux : le code (avec surbrillance de la ligne courante
 et des mots-clés français et anglais), les variables et leurs valeurs, les
 résultats (sorties `Afficher`). Le panneau actif est indiqué en gras dans son
-titre avec des flèches `▲▼`. Les raccourcis `1`/`2`/`3` copient le code,
-les variables ou les résultats dans le presse-papiers système (`xclip` sous
-Linux, `pbcopy` sous macOS ; sans effet si aucun des deux n'est installé).
+titre avec l'indicateur `^v`. Les lignes sélectionnées apparaissent en vidéo
+inverse. Les raccourcis `1`/`2`/`3` copient **tout** le contenu du panneau
+correspondant, tandis que `Ctrl+C` ne copie que la **sélection en cours**
+(presse-papier système via `xclip` sous Linux, `pbcopy` sous macOS ; sans effet
+si aucun des deux n'est installé).
 
 ## Configuration
 
