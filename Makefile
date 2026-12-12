@@ -22,7 +22,7 @@ CORE_SRC = $(filter-out src/main.c,$(SRC))
 
 # Fichiers de tests
 TEST_SUPPORT = tests/support/test_framework.c
-TESTS = tests/test_expr.c tests/test_parser.c tests/test_vm.c tests/test_log.c tests/test_config.c
+TESTS = tests/test_expr.c tests/test_parser.c tests/test_vm.c tests/test_log.c tests/test_config.c tests/test_ui.c tests/test_clipboard.c tests/test_resize.c
 TEST_RUNNER = tests/test_runner.c
 
 # En-têtes publics soumis au formatage
