@@ -38,13 +38,28 @@ static void load_file(App* app, const char* path)
 
 /* ---------- UI ---------- */
 
-static void draw_vars(WINDOW* win, App* app)
+static void draw_vars(WINDOW* win, App* app, int scroll_offset, int focused)
 {
   werase(win);
-  box(win, 0, 0);
-  mvwprintw(win, 0, 2, " Variables ");
+  if (focused)
+  {
+    wattron(win, A_BOLD);
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Variables \x18\x19 ");
+    wattroff(win, A_BOLD);
+  }
+  else
+  {
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Variables ");
+  }
+  int height = getmaxy(win) - 2;
+  int max_vars = app->nvars;
+  int visible_vars = max_vars - scroll_offset;
+  if (visible_vars < 0)
+    visible_vars = 0;
   int row = 1;
-  for (int var_idx = 0; var_idx < app->nvars && row < getmaxy(win) - 1; var_idx++)
+  for (int var_idx = scroll_offset; var_idx < max_vars && row < height + 1; var_idx++)
   {
     char buf[1024];
     if (app->vars[var_idx].val.type == V_INT)
@@ -64,17 +79,34 @@ static void draw_vars(WINDOW* win, App* app)
       snprintf(buf, sizeof(buf), "%s = %s", app->vars[var_idx].name,
                app->vars[var_idx].val.b ? "Vrai" : "Faux");
     }
+    if (focused && var_idx == scroll_offset + row - 1)
+    {
+      wattron(win, A_REVERSE);
+    }
     mvwprintw(win, row++, 1, "%s", buf);
+    if (focused && var_idx == scroll_offset + row - 2)
+    {
+      wattroff(win, A_REVERSE);
+    }
   }
   wrefresh(win);
 }
 
-static void draw_results(WINDOW* win, App* app)
+static void draw_results(WINDOW* win, App* app, int scroll_offset, int focused)
 {
   werase(win);
-  box(win, 0, 0);
-  mvwprintw(win, 0, 2, " Resultats ");
-  int row = 1;
+  if (focused)
+  {
+    wattron(win, A_BOLD);
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Resultats \x18\x19 ");
+    wattroff(win, A_BOLD);
+  }
+  else
+  {
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Resultats ");
+  }
   int height = getmaxy(win) - 2;
   char copy[4096];
   snprintf(copy, sizeof(copy), "%s", app->results);
@@ -87,35 +119,55 @@ static void draw_results(WINDOW* win, App* app)
     lines[num_lines++] = token;
     token = strtok_r(NULL, "\n", &save);
   }
-  int start = num_lines > height ? num_lines - height : 0;
+  if (scroll_offset > num_lines - height)
+    scroll_offset = num_lines > height ? num_lines - height : 0;
+  if (scroll_offset < 0)
+    scroll_offset = 0;
+  int row = 1;
   wattron(win, COLOR_PAIR(3));
-  for (int i = start; i < num_lines && row < height + 1; i++)
+  for (int i = scroll_offset; i < num_lines && row < height + 1; i++)
   {
+    if (focused && i == scroll_offset + row - 1)
+    {
+      wattroff(win, COLOR_PAIR(3));
+      wattron(win, A_REVERSE | COLOR_PAIR(3));
+    }
     mvwprintw(win, row++, 1, "%s", lines[i]);
+    if (focused && i == scroll_offset + row - 2)
+    {
+      wattroff(win, A_REVERSE | COLOR_PAIR(3));
+      wattron(win, COLOR_PAIR(3));
+    }
   }
   wattroff(win, COLOR_PAIR(3));
   wrefresh(win);
 }
 
-static void draw_code(WINDOW* win, App* app)
+static void draw_code(WINDOW* win, App* app, int scroll_offset, int focused)
 {
   werase(win);
-  box(win, 0, 0);
-  mvwprintw(win, 0, 2, " Code ");
-  int height = getmaxy(win) - 2;
-  int start = 0;
-  if (app->pc > (height / 2))
+  if (focused)
   {
-    start = app->pc - (height / 2);
+    wattron(win, A_BOLD);
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Code \x18\x19 ");
+    wattroff(win, A_BOLD);
   }
+  else
+  {
+    box(win, 0, 0);
+    mvwprintw(win, 0, 2, " Code ");
+  }
+  int height = getmaxy(win) - 2;
+  int start = scroll_offset;
+  if (start < 0)
+    start = 0;
   if (start + height > app->nstmts)
   {
     start = app->nstmts - height;
   }
   if (start < 0)
-  {
     start = 0;
-  }
 
   /* Keyword lists for classification */
   const char* kw_control[] = {
@@ -372,13 +424,15 @@ static void draw_code(WINDOW* win, App* app)
   wrefresh(win);
 }
 
-static void draw_status(WINDOW* win, App* app, int speed_ms, int cols, int rows)
+static void draw_status(WINDOW* win, App* app, int speed_ms, int cols, int rows, int focus)
 {
   wattron(win, COLOR_PAIR(4));
+  const char* focus_names[3] = {"Code", "Variables", "Resultats"};
   mvwprintw(win, 0, 0,
+            "[Tab]focus [%s] [Up/Down]scroll [PgUp/PgDn]page [Home/End]jump "
             "[space]step [a]auto [p]pause [r]replay [+/-]speed [1/2/3]copy "
             "[q]quit  speed=%dms pc=%d/%d  cols=%d rows=%d nstmts=%d%s",
-            speed_ms, app->pc + 1, app->nstmts, cols, rows, app->nstmts,
+            focus_names[focus], speed_ms, app->pc + 1, app->nstmts, cols, rows, app->nstmts,
             app->strict_vars ? " [STRICT]" : "");
   wattroff(win, COLOR_PAIR(4));
   wrefresh(win);
@@ -518,12 +572,16 @@ static void run_ui(App* app)
   reset_exec(app);
   int key;
   int auto_run = 0;
+  int focus = 0; /* 0=code, 1=vars, 2=results */
+  int code_scroll = 0;
+  int vars_scroll = 0;
+  int results_scroll = 0;
   while (1)
   {
-    draw_code(wcode, app);
-    draw_vars(wvar, app);
-    draw_results(wres, app);
-    draw_status(wstatus, app, app->speed_ms, cols, rows);
+    draw_code(wcode, app, code_scroll, focus == 0);
+    draw_vars(wvar, app, vars_scroll, focus == 1);
+    draw_results(wres, app, results_scroll, focus == 2);
+    draw_status(wstatus, app, app->speed_ms, cols, rows, focus);
     wrefresh(wstatus);
     if (auto_run && app->running && !app->paused)
     {
@@ -540,6 +598,115 @@ static void run_ui(App* app)
     if (key == ERR)
     {
       continue;
+    }
+    /* Focus switching: Tab/Shift-Tab or Ctrl+Tab */
+    if (key == '\t' || key == KEY_BTAB || key == 9 || key == 353)
+    {
+      if (key == KEY_BTAB || key == 353) /* Shift-Tab */
+      {
+        focus = (focus + 2) % 3;
+      }
+      else
+      {
+        focus = (focus + 1) % 3;
+      }
+    }
+    /* Scrolling */
+    if (key == KEY_UP)
+    {
+      if (focus == 0 && code_scroll > 0)
+        code_scroll--;
+      else if (focus == 1 && vars_scroll > 0)
+        vars_scroll--;
+      else if (focus == 2 && results_scroll > 0)
+        results_scroll--;
+    }
+    if (key == KEY_DOWN)
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == 0 && code_scroll + code_height < app->nstmts)
+        code_scroll++;
+      else if (focus == 1 && vars_scroll + vars_height < app->nvars)
+        vars_scroll++;
+      else if (focus == 2)
+      {
+        /* Count result lines */
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+          num_lines++;
+        if (results_scroll + res_height < num_lines)
+          results_scroll++;
+      }
+    }
+    if (key == KEY_PPAGE) /* Page Up */
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == 0)
+        code_scroll = code_scroll > code_height ? code_scroll - code_height : 0;
+      else if (focus == 1)
+        vars_scroll = vars_scroll > vars_height ? vars_scroll - vars_height : 0;
+      else if (focus == 2)
+        results_scroll = results_scroll > res_height ? results_scroll - res_height : 0;
+    }
+    if (key == KEY_NPAGE) /* Page Down */
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == 0 && code_scroll + code_height < app->nstmts)
+        code_scroll += code_height;
+      else if (focus == 1 && vars_scroll + vars_height < app->nvars)
+        vars_scroll += vars_height;
+      else if (focus == 2)
+      {
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+          num_lines++;
+        if (results_scroll + res_height < num_lines)
+          results_scroll += res_height;
+      }
+    }
+    if (key == KEY_HOME)
+    {
+      if (focus == 0)
+        code_scroll = 0;
+      else if (focus == 1)
+        vars_scroll = 0;
+      else if (focus == 2)
+        results_scroll = 0;
+    }
+    if (key == KEY_END)
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == 0)
+        code_scroll = app->nstmts > code_height ? app->nstmts - code_height : 0;
+      else if (focus == 1)
+        vars_scroll = app->nvars > vars_height ? app->nvars - vars_height : 0;
+      else if (focus == 2)
+      {
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+          num_lines++;
+        results_scroll = num_lines > res_height ? num_lines - res_height : 0;
+      }
     }
     if (key == '1' || key == '2' || key == '3')
     {
@@ -571,6 +738,9 @@ static void run_ui(App* app)
     {
       reset_exec(app);
       auto_run = 0;
+      code_scroll = 0;
+      vars_scroll = 0;
+      results_scroll = 0;
     }
     if (key == '+')
     {
