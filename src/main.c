@@ -478,9 +478,9 @@ static void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused, in
   wrefresh(win);
 }
 
-static void draw_status(WINDOW* win, App* app, int speed_ms,
-                        int cols, // NOLINT(bugprone-easily-swappable-parameters)
-                        FocusPanel focus)
+static void draw_status(WINDOW* win, App* app,
+                        int speed_ms, // NOLINT(bugprone-easily-swappable-parameters)
+                        int cols, FocusPanel focus)
 {
   wattron(win, COLOR_PAIR(4));
   const char* focus_names[3] = {"Code", "Variables", "Resultats"};
@@ -497,9 +497,8 @@ static void draw_status(WINDOW* win, App* app, int speed_ms,
   wrefresh(win);
 }
 
-static void draw_help(WINDOW* parent, int cols,
-                      int rows, // NOLINT(bugprone-easily-swappable-parameters)
-                      const Config* cfg)
+static void draw_help(WINDOW* parent, int cols, // NOLINT(bugprone-easily-swappable-parameters)
+                      int rows, const Config* cfg)
 {
   int help_h = 22;
   int help_w = 68;
