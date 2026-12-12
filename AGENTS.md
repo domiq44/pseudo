@@ -62,6 +62,7 @@ else if (other)
 ```
 
 Pour les boucles :
+
 ```c
 /* ✓ Correct */
 for (int i = 0; i < n; i++) {
