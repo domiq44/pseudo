@@ -10,6 +10,17 @@
 #include "../include/app.h"
 #include "../include/config.h"
 
+/* Initialise ncurses et les couleurs depuis la configuration. Retourne 0 en
+ * cas de succès, -1 si ncurses ne peut pas être initialisé. */
+int ui_init(const Config* cfg);
+
+/* Boucle d'événements de l'interface interactive (touches, dessin, exécution
+ * pas à pas / auto). Bloque jusqu'à ce que l'utilisateur quitte. */
+void ui_run(App* app, const Config* cfg);
+
+/* Nettoie ncurses (endwin). À appeler après ui_run. */
+void ui_cleanup(void);
+
 void draw_code(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start, int sel_end);
 void draw_vars(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start, int sel_end);
 void draw_results(WINDOW* win, App* app, int scroll_offset, bool focused, int sel_start,

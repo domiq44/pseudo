@@ -8,6 +8,9 @@
 #include "../include/app.h"
 #include "../include/config.h"
 #include "../include/log.h"
+#include "../include/vm.h"
+#include "../include/resize.h"
+#include "../include/clipboard.h"
 #include <ctype.h>
 #include <string.h>
 
@@ -543,4 +546,452 @@ void draw_status(WINDOW* win, App* app, int speed_ms, int cols, FocusPanel focus
 void draw_help(WINDOW* parent, int cols, int rows, const Config* cfg)
 {
   ui_draw_help(parent, cols, rows, cfg);
+}
+
+/* ---------- Initialisation / nettoyage ncurses ---------- */
+
+int ui_init(const Config* cfg)
+{
+  initscr();
+  if (!stdscr)
+  {
+    return -1;
+  }
+  cbreak();
+  noecho();
+  keypad(stdscr, TRUE);
+  curs_set(0);
+
+  if (has_colors())
+  {
+    start_color();
+    /* UI colors */
+    init_pair(1, (short) cfg->code_fg, (short) cfg->code_bg);
+    init_pair(2, (short) cfg->var_fg, (short) cfg->var_bg);
+    init_pair(3, (short) cfg->result_fg, (short) cfg->result_bg);
+    init_pair(4, (short) cfg->status_fg, (short) cfg->status_bg);
+    /* Syntax highlighting colors */
+    init_pair(5, (short) cfg->kw_fg, (short) cfg->kw_bg);            /* Keywords */
+    init_pair(6, (short) cfg->type_fg, (short) cfg->type_bg);        /* Types */
+    init_pair(7, (short) cfg->str_fg, (short) cfg->str_bg);          /* Strings */
+    init_pair(8, (short) cfg->num_fg, (short) cfg->num_bg);          /* Numbers */
+    init_pair(9, (short) cfg->op_fg, (short) cfg->op_bg);            /* Operators */
+    init_pair(10, (short) cfg->var_fg2, (short) cfg->var_bg2);       /* Variables */
+    init_pair(11, (short) cfg->bool_fg, (short) cfg->bool_bg);       /* Booleans */
+    init_pair(12, (short) cfg->builtin_fg, (short) cfg->builtin_bg); /* Builtins */
+    init_pair(13, (short) cfg->comment_fg, (short) cfg->comment_bg); /* Comments */
+  }
+  return 0;
+}
+
+void ui_cleanup(void)
+{
+  endwin();
+}
+
+/* ---------- Boucle d'evenements UI (deplacee depuis main.c) ---------- */
+
+void ui_run(App* app, const Config* cfg)
+{
+  int rows;
+  int cols;
+  getmaxyx(stdscr, rows, cols);
+  int leftw = cols * 2 / 3;
+  int rtoph = rows / 2;
+  WINDOW* wcode = newwin(rows - 1, leftw, 0, 0);
+  WINDOW* wvar = newwin(rtoph, cols - leftw, 0, leftw);
+  WINDOW* wres = newwin(rows - 1 - rtoph, cols - leftw, rtoph, leftw);
+  WINDOW* wstatus = newwin(1, cols, rows - 1, 0);
+  app->speed_ms = 300;
+  reset_exec(app);
+  int key;
+  int auto_run = 0;
+  FocusPanel focus = FOCUS_CODE;
+  int code_scroll = 0;
+  int vars_scroll = 0;
+  int results_scroll = 0;
+  /* Selection state */
+  int code_sel_start = -1;
+  int code_sel_end = -1;
+  int vars_sel_start = -1;
+  int vars_sel_end = -1;
+  int res_sel_start = -1;
+  int res_sel_end = -1;
+  bool selecting = false;
+  while (1)
+  {
+    draw_code(wcode, app, code_scroll, focus == FOCUS_CODE, code_sel_start, code_sel_end);
+    draw_vars(wvar, app, vars_scroll, focus == FOCUS_VARS, vars_sel_start, vars_sel_end);
+    draw_results(wres, app, results_scroll, focus == FOCUS_RESULTS, res_sel_start, res_sel_end);
+    draw_status(wstatus, app, app->speed_ms, cols, focus);
+    wrefresh(wstatus);
+    if (auto_run && app->running && !app->paused)
+    {
+      step_one(app);
+      if (!app->running)
+      {
+        auto_run = 0;
+      }
+      napms(app->speed_ms);
+    }
+    nodelay(stdscr, TRUE);
+    key = getch();
+    nodelay(stdscr, FALSE);
+    if (key == ERR)
+    {
+      continue;
+    }
+    /* Focus switching: Tab/Shift-Tab or Ctrl+Tab */
+    if (key == '\t' || key == KEY_BTAB || key == 9 || key == 353)
+    {
+      if (key == KEY_BTAB || key == 353) /* Shift-Tab */
+      {
+        focus = (focus + 2) % 3;
+      }
+      else
+      {
+        focus = (focus + 1) % 3;
+      }
+      /* Clear selection on focus change */
+      code_sel_start = code_sel_end = -1;
+      vars_sel_start = vars_sel_end = -1;
+      res_sel_start = res_sel_end = -1;
+      selecting = false;
+    }
+    /* Scrolling */
+    if (key == KEY_UP)
+    {
+      if (focus == FOCUS_CODE && code_scroll > 0)
+      {
+        code_scroll--;
+      }
+      else if (focus == FOCUS_VARS && vars_scroll > 0)
+      {
+        vars_scroll--;
+      }
+      else if (focus == FOCUS_RESULTS && results_scroll > 0)
+      {
+        results_scroll--;
+      }
+    }
+    /* Selection with Shift+Up/Down */
+    if (key == 560) /* KEY_SUP - Shift+Up */
+    {
+      if (focus == FOCUS_CODE)
+      {
+        if (!selecting)
+        {
+          code_sel_start = code_scroll + ((getmaxy(wcode) - 2) / 2);
+          code_sel_end = code_sel_start;
+          selecting = true;
+        }
+        if (code_sel_end > 0)
+        {
+          code_sel_end--;
+        }
+        if (code_sel_end < code_scroll)
+        {
+          code_scroll = code_sel_end;
+        }
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        if (!selecting)
+        {
+          vars_sel_start = vars_scroll + ((getmaxy(wvar) - 2) / 2);
+          vars_sel_end = vars_sel_start;
+          selecting = true;
+        }
+        if (vars_sel_end > 0)
+        {
+          vars_sel_end--;
+        }
+        if (vars_sel_end < vars_scroll)
+        {
+          vars_scroll = vars_sel_end;
+        }
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        if (!selecting)
+        {
+          res_sel_start = results_scroll + ((getmaxy(wres) - 2) / 2);
+          res_sel_end = res_sel_start;
+          selecting = true;
+        }
+        if (res_sel_end > 0)
+        {
+          res_sel_end--;
+        }
+        if (res_sel_end < results_scroll)
+        {
+          results_scroll = res_sel_end;
+        }
+      }
+    }
+    if (key == 525) /* KEY_SDOWN - Shift+Down */
+    {
+      if (focus == FOCUS_CODE)
+      {
+        if (!selecting)
+        {
+          code_sel_start = code_scroll + ((getmaxy(wcode) - 2) / 2);
+          code_sel_end = code_sel_start;
+          selecting = true;
+        }
+        if (code_sel_end + 1 < app->nstmts)
+        {
+          code_sel_end++;
+        }
+        if (code_sel_end >= code_scroll + getmaxy(wcode) - 2)
+        {
+          code_scroll = code_sel_end - (getmaxy(wcode) - 2) + 1;
+        }
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        if (!selecting)
+        {
+          vars_sel_start = vars_scroll + ((getmaxy(wvar) - 2) / 2);
+          vars_sel_end = vars_sel_start;
+          selecting = true;
+        }
+        if (vars_sel_end + 1 < app->nvars)
+        {
+          vars_sel_end++;
+        }
+        if (vars_sel_end >= vars_scroll + getmaxy(wvar) - 2)
+        {
+          vars_scroll = vars_sel_end - (getmaxy(wvar) - 2) + 1;
+        }
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        if (!selecting)
+        {
+          res_sel_start = results_scroll + ((getmaxy(wres) - 2) / 2);
+          res_sel_end = res_sel_start;
+          selecting = true;
+        }
+        /* Count result lines */
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+        {
+          num_lines++;
+        }
+        if (res_sel_end + 1 < num_lines)
+        {
+          res_sel_end++;
+        }
+        if (res_sel_end >= results_scroll + getmaxy(wres) - 2)
+        {
+          results_scroll = res_sel_end - (getmaxy(wres) - 2) + 1;
+        }
+      }
+    }
+    if (key == KEY_DOWN)
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == FOCUS_CODE && code_scroll + code_height < app->nstmts)
+      {
+        code_scroll++;
+      }
+      else if (focus == FOCUS_VARS && vars_scroll + vars_height < app->nvars)
+      {
+        vars_scroll++;
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        /* Count result lines */
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+        {
+          num_lines++;
+        }
+        if (results_scroll + res_height < num_lines)
+        {
+          results_scroll++;
+        }
+      }
+    }
+    if (key == KEY_PPAGE) /* Page Up */
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == FOCUS_CODE)
+      {
+        code_scroll = code_scroll > code_height ? code_scroll - code_height : 0;
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        vars_scroll = vars_scroll > vars_height ? vars_scroll - vars_height : 0;
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        results_scroll = results_scroll > res_height ? results_scroll - res_height : 0;
+      }
+    }
+    if (key == KEY_NPAGE) /* Page Down */
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == FOCUS_CODE && code_scroll + code_height < app->nstmts)
+      {
+        code_scroll += code_height;
+      }
+      else if (focus == FOCUS_VARS && vars_scroll + vars_height < app->nvars)
+      {
+        vars_scroll += vars_height;
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+        {
+          num_lines++;
+        }
+        if (results_scroll + res_height < num_lines)
+        {
+          results_scroll += res_height;
+        }
+      }
+    }
+    if (key == KEY_HOME)
+    {
+      if (focus == FOCUS_CODE)
+      {
+        code_scroll = 0;
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        vars_scroll = 0;
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        results_scroll = 0;
+      }
+    }
+    if (key == KEY_END)
+    {
+      int code_height = getmaxy(wcode) - 2;
+      int vars_height = getmaxy(wvar) - 2;
+      int res_height = getmaxy(wres) - 2;
+      if (focus == FOCUS_CODE)
+      {
+        code_scroll = app->nstmts > code_height ? app->nstmts - code_height : 0;
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        vars_scroll = app->nvars > vars_height ? app->nvars - vars_height : 0;
+      }
+      else if (focus == FOCUS_RESULTS)
+      {
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", app->results);
+        char* save = NULL;
+        int num_lines = 0;
+        strtok_r(copy, "\n", &save);
+        while (strtok_r(NULL, "\n", &save))
+        {
+          num_lines++;
+        }
+        results_scroll = num_lines > res_height ? num_lines - res_height : 0;
+      }
+    }
+    if (key == '1' || key == '2' || key == '3')
+    {
+      handle_clipboard(app, key);
+    }
+    /* Copy selection with Ctrl+C (ASCII 3) */
+    if (key == 3) /* Ctrl+C */
+    {
+      if (focus == FOCUS_CODE)
+      {
+        copy_selection_to_clipboard(focus, app, code_sel_start, code_sel_end);
+      }
+      else if (focus == FOCUS_VARS)
+      {
+        copy_selection_to_clipboard(focus, app, vars_sel_start, vars_sel_end);
+      }
+      else
+      {
+        copy_selection_to_clipboard(focus, app, res_sel_start, res_sel_end);
+      }
+    }
+    /* Clear selection on Escape */
+    if (key == 27) /* Escape */
+    {
+      code_sel_start = code_sel_end = -1;
+      vars_sel_start = vars_sel_end = -1;
+      res_sel_start = res_sel_end = -1;
+      selecting = false;
+    }
+    /* Help screen with h or ? */
+    if (key == 'h' || key == '?')
+    {
+      draw_help(stdscr, cols, rows, cfg);
+    }
+    if (key == KEY_RESIZE)
+    {
+      ResizeWindows wins = {&wcode, &wvar, &wres, &wstatus};
+      handle_resize(&wins, &leftw, &rtoph, &rows, &cols);
+    }
+    if (key == cfg->key_quit)
+    {
+      break;
+    }
+    if (key == cfg->key_step)
+    {
+      step_one(app);
+    }
+    if (key == cfg->key_run)
+    {
+      auto_run = 1;
+      app->paused = 0;
+    }
+    if (key == cfg->key_pause)
+    {
+      app->paused = !app->paused;
+    }
+    if (key == cfg->key_reset)
+    {
+      reset_exec(app);
+      auto_run = 0;
+      code_scroll = 0;
+      vars_scroll = 0;
+      results_scroll = 0;
+      code_sel_start = code_sel_end = -1;
+      vars_sel_start = vars_sel_end = -1;
+      res_sel_start = res_sel_end = -1;
+      selecting = false;
+    }
+    if (key == '+')
+    {
+      app->speed_ms -= 50;
+      if (app->speed_ms < 10)
+      {
+        app->speed_ms = 10;
+      }
+    }
+    if (key == '-')
+    {
+      app->speed_ms += 50;
+    }
+  }
 }
