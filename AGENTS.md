@@ -36,6 +36,49 @@
 static void test_eval_int_literal(void) {
 ```
 
+### Accolades obligatoires (braces)
+
+**Toutes les structures de contrôle (`if`, `else if`, `else`, `for`, `while`, `do-while`) doivent utiliser des accolades `{}`, même pour une seule instruction.**
+
+Cela évite les erreurs `readability-braces-around-statements` et `readability-inconsistent-ifelse-braces` de clang-tidy (traitées comme erreurs via `-warnings-as-errors`).
+
+```c
+/* ✓ Correct */
+if (condition) {
+    action();
+}
+else if (other) {
+    other_action();
+}
+else {
+    default_action();
+}
+
+/* ✗ Incorrect - pas d'accolades */
+if (condition)
+    action();
+else if (other)
+    other_action();
+```
+
+Pour les boucles :
+```c
+/* ✓ Correct */
+for (int i = 0; i < n; i++) {
+    do_something();
+}
+
+while (condition) {
+    iterate();
+}
+
+/* ✗ Incorrect */
+for (int i = 0; i < n; i++)
+    do_something();
+```
+
+Cette règle s'applique aussi au code généré automatiquement (ex: snippets, templates).
+
 ## Structure des fonctions de test
 
 - **1 fonction par scénario de test**
