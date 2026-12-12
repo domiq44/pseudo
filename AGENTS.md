@@ -58,4 +58,4 @@ disponibles dans le projet (ex: `make lint`, `make format`, `make cppcheck`,
 ## Aide et feedback
 
 - `/help` : obtenir de l'aide sur l'utilisation de Kilo.
-- Pour signaler un problème : https://github.com/Kilo-Org/kilocode/issues
+- Pour signaler un problème : [ouvrir une issue](https://github.com/Kilo-Org/kilocode/issues)
